@@ -238,7 +238,7 @@ internal static class JeungYutUiChecks
             Wait(() => Idle() && Equals(Get(host, "panel"), "jeungyut-lobby") && Equals(Get(guest, "panel"), "jeungyut-lobby"));
             Assert(store.Rooms().Count == 0, "방장 삭제 시 두 화면 모두 목록 복귀");
             Click(host, "규칙 · 증강 도감"); Layout(host);
-            Assert(Equals(Get(host, "panel"), "jeungyut-guide") && JeungYut.Augments.All(a => Find<TextBlock>((DependencyObject)host.Content).Any(t => t.Text.EndsWith(a.Name))), "증강 도감에 79종 표시");
+            Assert(Equals(Get(host, "panel"), "jeungyut-guide") && JeungYut.Augments.All(a => Find<TextBlock>((DependencyObject)host.Content).Any(t => t.Text.EndsWith(a.Name))), "증강 도감에 76종 표시");
             Set(host, "rankingGame", Enum.Parse(typeof(MainWindow).GetNestedType("RankingGame", BindingFlags.NonPublic)!, "JeungYut"));
             Call(host, "ShowRankings");
             Wait(() => Find<TextBlock>((DependencyObject)host.Content).Any(t => t.Text.StartsWith("내 순위  1위")));

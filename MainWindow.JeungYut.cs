@@ -766,16 +766,16 @@ public partial class MainWindow
         {
             Canvas.SetLeft(element, x - element.Width / 2); Canvas.SetTop(element, y - element.Height / 2); canvas.Children.Add(element);
         }
-        Place(new Rectangle { Width = 600, Height = 600, RadiusX = 28, RadiusY = 28, Fill = Theme.Paint("#DCB36A"), Stroke = Theme.Paint("#B88A3E"), StrokeThickness = 6 }, 320, 320);
+        Place(new Rectangle { Width = 600, Height = 600, RadiusX = 28, RadiusY = 28, Fill = Theme.Paint("#18261F"), Stroke = Theme.Paint("#3B5044"), StrokeThickness = 6 }, 320, 320);
         foreach (var line in JeungYut.Lines)
             canvas.Children.Add(new Polyline { Points = new PointCollection(line.Select(n => new Point(JeungYut.Nodes[n].X, JeungYut.Nodes[n].Y))),
-                Stroke = Theme.Paint("#5B4220"), StrokeThickness = 5, Opacity = line.Contains("c") ? .55 : .8 });
+                Stroke = Theme.Paint("#4F6A5C"), StrokeThickness = 5, Opacity = line.Contains("c") ? .55 : .8 });
         foreach (var (id, n) in JeungYut.Nodes)
         {
             var special = id is "o0" or "o5" or "o10" or "o15" or "c";
-            Place(new Ellipse { Width = special ? 46 : 30, Height = special ? 46 : 30, Fill = Theme.Paint("#F7F7F2"), Stroke = Theme.Paint("#5B4220"), StrokeThickness = special ? 5 : 4 }, n.X, n.Y);
+            Place(new Ellipse { Width = special ? 46 : 30, Height = special ? 46 : 30, Fill = Theme.Paint("#22302A"), Stroke = Theme.Paint("#6F8579"), StrokeThickness = special ? 5 : 4 }, n.X, n.Y);
         }
-        var startLabel = new TextBlock { Text = "출발 / 도착", FontSize = 22, FontWeight = FontWeights.Bold, Foreground = Theme.Paint("#5B4220") };
+        var startLabel = new TextBlock { Text = "출발 / 도착", FontSize = 22, FontWeight = FontWeights.Bold, Foreground = Theme.Paint("#91AB9C") };
         Canvas.SetLeft(startLabel, 470); Canvas.SetTop(startLabel, 590); canvas.Children.Add(startLabel);
         if (game.Flick is { } shot)
             canvas.Children.Add(new Line { X1 = shot.FromX, Y1 = shot.FromY, X2 = shot.ToX, Y2 = shot.ToY, Stroke = Theme.Paint("#E5484D"),
@@ -827,7 +827,7 @@ public partial class MainWindow
             {
                 var spot = JeungYut.Nodes.TryGetValue(m.To, out var node) ? node : m.To == JeungYut.Finish ? (600.0, 600.0) : (600.0, 530.0);
                 var mark = new Grid { Width = 60, Height = 60, Cursor = Cursors.Hand, Tag = m, ToolTip = $"{YutRouteName(m.Route)} {(m.Steps == -1 ? "뒤로 1" : m.Steps.ToString())}칸 → {YutPlaceName(m.To)}" };
-                mark.Children.Add(new Ellipse { Fill = Fixed(52, 199, 89, 150), Stroke = Fixed(18, 94, 52), StrokeThickness = 4 });
+                mark.Children.Add(new Ellipse { Fill = Fixed(52, 199, 89, 150), Stroke = Fixed(167, 243, 206), StrokeThickness = 4 });
                 mark.Children.Add(new TextBlock { Text = m.To == JeungYut.Finish ? "⚑" : m.To == JeungYut.Home ? "↩" : "✓", FontSize = 28, FontWeight = FontWeights.Bold,
                     Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
                 var move = m;
@@ -865,7 +865,7 @@ public partial class MainWindow
             var at = JeungYut.Nodes[shot.Node];
             Ring("#E5484D", at, 70, [2.5, 1.5]); Symbol("⌖", "#E5484D", at, 0, -40);
         }
-        if (game.Reaper is { } reaper) Symbol("☠", "#2B2118", JeungYut.Nodes[reaper.Node], 24, 24);
+        if (game.Reaper is { } reaper) Symbol("☠", "#EDF4F0", JeungYut.Nodes[reaper.Node], 24, 24);
     }
     // Press a piece, drag the opposite way of the shot and release: the pull length sets the power, like the web version.
     private void AttachYutFlick(JeungYutRoom room, Canvas canvas, FrameworkElement piece, int token, (double X, double Y) source)
