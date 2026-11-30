@@ -143,9 +143,10 @@ public partial class MainWindow
         return new(hopList, fades, start, duration);
     }
 
+    // A hit flick leaves its shooters on the victim's square, so the flying disc stands in for them there.
     private bool YutHiddenStack(int owner, string node) =>
         (yutMotion is { } m && m.Hops.Any(h => h.Owner == owner && h.HideNode == node)) ||
-        (yutFlight is { } f && f.Shot.Owner == owner && f.Shot.SourceNode == node && f.Shot.Outcome != "miss");
+        (yutFlight is { } f && f.Shot.Owner == owner && f.Shot.Outcome != "miss" && (f.Shot.SourceNode == node || f.Shot.Outcome == "hit" && f.Shot.Hit == node));
     private static Grid YutDisc(int owner, string label)
     {
         var disc = new Grid { Width = 72, Height = 72, IsHitTestVisible = false, RenderTransformOrigin = new Point(.5, .5) };
@@ -218,7 +219,12 @@ public partial class MainWindow
                 if (after > 0)
                 {
                     if (shot.Outcome == "miss") { x = shot.ToX + dx * 280 * after; y = shot.ToY + dy * 280 * after + 130 * after * after; opacity = 1 - after; }
-                    else { var back = after * after * (3 - 2 * after); x = shot.ToX + (shot.FromX - shot.ToX) * back; y = shot.ToY + (shot.FromY - shot.ToY) * back; }
+                    else
+                    {
+                        // A hit settles on the victim's square; a blocked shot slides back home.
+                        (double X, double Y) rest = shot.Outcome == "hit" && shot.Hit is { } at ? JeungYut.Nodes[at] : (shot.FromX, shot.FromY);
+                        var back = after * after * (3 - 2 * after); x = shot.ToX + (rest.X - shot.ToX) * back; y = shot.ToY + (rest.Y - shot.ToY) * back;
+                    }
                 }
                 MoveYutDisc(disc, x, y, opacity);
             });
@@ -301,7 +307,7 @@ public partial class MainWindow
         {
             "miss" => ("앗, 빗나갔어요!", "날아간 말이 대기로 돌아갑니다."),
             "blocked" => ("상대가 막았어요!", "양쪽 말은 제자리에 남습니다."),
-            _ => ("제대로 맞았다!", "상대 묶음 탈락! 한 번 더 던질 수 있어요."),
+            _ => ("제대로 맞았다!", "상대 묶음 탈락! 그 자리를 차지하고 턴이 끝나요."),
         };
         AddText(title, 17, "#FFE29A", 2, 2, true);
         AddText(hint, 11, "#C9D6CF", 0, 6);

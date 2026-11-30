@@ -26,6 +26,13 @@ public partial class MainWindow
     private (Guid Room, int Revision)? yutResignArmed;
     // Which throw result and which of my pieces are picked; both only narrow down the move buttons.
     private int? yutSelectedResult, yutSelectedToken;
+    // Ticks the draft and flick countdowns between polls, sends my flick's timeout and lets the room pick for late drafters.
+    private readonly DispatcherTimer yutCountdown = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(200) };
+    private bool yutCountdownHooked;
+    private TextBlock? yutClockText;
+    // The flick clock starts when this screen first shows the flick, so throw and flight animations never eat into the 3 seconds.
+    private (string Key, double EndsAt, bool Sent)? yutFlickClock;
+    private DateTimeOffset? yutExpireAsked;
     private const double YutBoardSide = 236;
     private static readonly string[] YutPieceFill = ["#3B82F6", "#E5484D", "#8B5CF6", "#D99A00"];
     private static readonly string[] YutInk = ["#99CFFF", "#F4B69D", "#D5B2FF", "#FFE29A"];
@@ -36,6 +43,51 @@ public partial class MainWindow
     {
         if (!yutTimerHooked) { yutTimer.Tick += async (_, _) => await PollYutAsync(); yutTimerHooked = true; }
         UpdateYutPollInterval(); yutTimer.Start();
+        if (!yutCountdownHooked) { yutCountdown.Tick += (_, _) => TickYutCountdown(); yutCountdownHooked = true; }
+        yutCountdown.Start();
+    }
+    private static string YutFlickKey(JeungYutState game) => $"{game.Round}:{game.Active}:{game.Players[game.Active].Turn}";
+    // The countdown line of a shared draft (the room's deadline) or a flick (this screen's own clock).
+    private void ShowYutClock(JeungYutRoom room, JeungYutState game)
+    {
+        if (yutClockText is null) return;
+        if (game.Phase == JeungYut.DraftPhase && room.Deadline is { } draftEnd)
+        {
+            var left = Math.Max(0, (draftEnd - JeungYut.DraftGrace - DateTimeOffset.UtcNow).TotalSeconds);
+            yutClockText.Text = $"⏱ {Math.Ceiling(left)}초 안에 고르지 않으면 맨 앞 증강이 자동으로 골라져요";
+            yutClockText.Foreground = Theme.Paint(left <= 5 ? "#F4B69D" : "#A7F3CE");
+        }
+        else if (game.Phase == JeungYut.FlickPhase && yutFlickClock is { } clock && clock.Key == YutFlickKey(game))
+        {
+            var left = Math.Max(0, clock.EndsAt - YutNow);
+            yutClockText.Text = $"⏱ {Math.Ceiling(left / 1000)}초 · {JeungYut.FlickSeconds}초 안에 쏘지 않으면 턴이 끝나요!";
+            yutClockText.Foreground = Theme.Paint(left <= 1000 ? "#F4B69D" : "#A7F3CE");
+        }
+    }
+    private void TickYutCountdown()
+    {
+        if (panel != "jeungyut-room" || yutRoom is not { Status: JeungYutStatus.Playing, Game: { } game } room || userId is null)
+        {
+            if (yutRoomId is null) yutCountdown.Stop();
+            return;
+        }
+        var now = DateTimeOffset.UtcNow;
+        ShowYutClock(room, game);
+        if (game.Phase == JeungYut.FlickPhase && yutFlickClock is { } clock && clock.Key == YutFlickKey(game))
+        {
+            // A request already in flight (a shot being sent) gets to finish before the clock decides.
+            if (clock.EndsAt <= YutNow && !clock.Sent && !busy && !YutAnimating && room.CurrentPlayerId == userId)
+            {
+                yutFlickClock = clock with { Sent = true };
+                YutPlay(room, new() { Type = "flickTimeout" });
+            }
+        }
+        // The room's own deadline is the backstop: any participant who sees it pass lets the room pick for the late players.
+        if (room.Deadline is { } deadline && now >= deadline && yutExpireAsked != deadline && !busy)
+        {
+            yutExpireAsked = deadline;
+            _ = RunYutAsync((s, id) => s.Expire(room.Id, id));
+        }
     }
     private void UpdateYutPollInterval()
     {
@@ -44,9 +96,9 @@ public partial class MainWindow
     }
     private void DetachYutRoom()
     {
-        yutTimer.Stop(); yutSyncCancellation?.Cancel(); yutStateVersion++;
+        yutTimer.Stop(); yutCountdown.Stop(); yutSyncCancellation?.Cancel(); yutStateVersion++;
         yutRoomId = null; yutRoom = null; yutDrawn = null; yutSyncStatus = null; yutResignArmed = null;
-        yutSelectedResult = null; yutSelectedToken = null;
+        yutSelectedResult = null; yutSelectedToken = null; yutClockText = null; yutFlickClock = null; yutExpireAsked = null;
         StopYutAnimations(); yutAnimationScope = null;
     }
     private void ShowYutLobby()
@@ -113,7 +165,9 @@ public partial class MainWindow
             "· 첫 칸에서 빽도가 나오면 출발·도착 칸에 서고, 다음 이동에서 바로 완주합니다.\n" +
             "· 윷·모와 잡기는 한 번 더 던집니다. 상대가 있는 칸에 정확히 도착하면 묶음 전체를 대기로 보냅니다. 내 말끼리 만나면 업고 함께 움직입니다.\n" +
             "· 오른쪽 위·왼쪽 위 모서리에서 이동을 시작하면 지름길을 고를 수 있고, 중앙에 멈췄다면 다음에 빠른 출구를 고를 수 있습니다.\n" +
-            "· 각자 5·10·15번째 턴에 무작위 증강 3개 중 하나를 고릅니다. 다시 제안받기는 판마다 1번입니다.", 11.5, "#C9D6CF", 0, 10);
+            "· 첫 차례(선)는 무작위이고, 이름표 순서대로 돌아갑니다.\n" +
+            $"· 선 플레이어의 3·6·9번째 턴에 모두 동시에 무작위 증강 3개 중 하나를 고릅니다. 고를 때마다 다시 제안받기 1번, {JeungYut.DraftSeconds}초 안에 고르지 않으면 맨 앞 증강이 자동으로 골라집니다.\n" +
+            $"· 알까기는 {JeungYut.FlickSeconds}초 안에 쏘지 않으면 턴이 끝납니다.", 11.5, "#C9D6CF", 0, 10);
         foreach (var a in JeungYut.Augments)
         {
             var card = new StackPanel();
@@ -280,17 +334,21 @@ public partial class MainWindow
         var playing = room.Status == JeungYutStatus.Playing;
         var finished = room.Status == JeungYutStatus.Finished;
         var myTurn = playing && room.CurrentPlayerId == userId;
-        if (game is not null) NormalizeYutSelection(game, myTurn);
+        var drafting = playing && game!.Phase == JeungYut.DraftPhase;
+        var myDraft = drafting && game!.Draft?[room.IndexOf(userId)] is { Done: false };
+        if (game is not null) NormalizeYutSelection(game, myTurn && !drafting);
         var signature = "room|" + userId + "|" + yutResignArmed + "|" + yutSelectedResult + "|" + yutSelectedToken + "|" + YutAnimationKey() + "|" + JsonSerializer.Serialize(room);
         yutDrawnAnimation = YutAnimationKey();
         if (panel == "jeungyut-room" && yutDrawn == signature) return;
-        yutDrawn = signature; yutFrames.Clear();
+        yutDrawn = signature; yutFrames.Clear(); yutClockText = null;
         var title = finished ? room.Winners.Contains(userId) ? room.Winners.Count > 1 ? "공동 승리!" : "이겼어요!" : "아쉽게 졌어요"
             : !playing ? "준비되면 시작!"
+            : drafting ? myDraft ? "증강 선택 · 모두 동시에" : "모두 증강을 고르는 중"
             : myTurn && yutThrow is not null ? "내 차례 · 윷 던지는 중"
             : myTurn ? game!.Phase switch
             {
                 JeungYut.Augment => "내 차례 · 증강 선택",
+                JeungYut.JinxPhase => "내 차례 · 징크스",
                 JeungYut.FlickPhase => "내 차례 · 알까기",
                 _ => game.Throws > 0 ? "내 차례 · 윷 던지기" : "내 차례 · 말 이동",
             }
@@ -306,7 +364,8 @@ public partial class MainWindow
             var (board, highlight) = YutBoard(room, game, myTurn);
             layout.Children.Add(board);
             var side = new StackPanel { Margin = new Thickness(6, 0, 0, 0) };
-            for (var seat = 0; seat < room.Players.Count; seat++) side.Children.Add(YutPlate(room, seat));
+            // Name plates follow the turn order, so the list reads as who plays next.
+            foreach (var seat in JeungYut.TurnOrder(room.Players.Count)) side.Children.Add(YutPlate(room, seat));
             Grid.SetColumn(side, 1); layout.Children.Add(side);
             DialogContent.Children.Add(layout);
             if (finished) AddText(room.LastMessage ?? "", 11.5, "#FFE29A", 2, 6, true);
@@ -317,7 +376,7 @@ public partial class MainWindow
         else
         {
             for (var seat = 0; seat < JeungYutRoom.MaxPlayers; seat++) DialogContent.Children.Add(YutPlate(room, seat));
-            AddText("2~4명이 모두 준비 완료를 누르면 시작해요.\n첫 차례는 무작위이고, 참가 순서대로 돌아갑니다.", 11, "#91AB9C", 4, 6);
+            AddText("2~4명이 모두 준비 완료를 누르면 시작해요.\n첫 차례(선)는 무작위이고, 이름표 순서대로 돌아갑니다.", 11, "#91AB9C", 4, 6);
         }
         var actions = new System.Windows.Controls.Primitives.UniformGrid { Name = "YutRoomActions", Rows = 1, Margin = new Thickness(-2, 0, -2, 0) };
         void Action(string text, Action click, bool primary = false, string? hint = null)
@@ -359,28 +418,27 @@ public partial class MainWindow
         if (yutFlight is { } flight) { AddYutFlightResult(flight.Shot); return; }
         if (game.LastRoll is { } roll && roll.Id == game.Revision) AddYutThrow(game, roll);
         else if (game.Log.FirstOrDefault(text => !text.EndsWith("번째 턴")) is { } latest) AddText(latest, 11, "#F4C59D", 0, 6);
+        if (game.Phase == JeungYut.DraftPhase) { AddYutDraft(room, game); return; }
         if (game.Phase == JeungYut.Augment)
         {
             if (!mine) { AddText($"{p.Name}님이 증강을 고르고 있어요.", 11.5, "#91AB9C", 0, 6); return; }
-            AddText($"전략이 바뀌는 순간 · {p.Augments.Count + 1}/3 증강. 하나를 고르세요.", 11.5, "#A7F3CE", 0, 4, true);
-            foreach (var id in game.Offers)
-            {
-                var a = JeungYut.AugmentOf(id);
-                var card = new StackPanel();
-                card.Children.Add(new TextBlock { Text = $"{a.Icon}  {a.Name}", FontSize = 12.5, FontWeight = FontWeights.Bold, Foreground = YutTierBrush(a.Tier) });
-                card.Children.Add(new TextBlock { Text = $"{YutTierName(a.Tier)} / {a.Kind}", FontSize = 9.5, Foreground = Theme.Paint("#91AB9C"), Margin = new Thickness(0, 1, 0, 2) });
-                card.Children.Add(new TextBlock { Text = a.Desc, FontSize = 10.5, TextWrapping = TextWrapping.Wrap });
-                var button = AddButton(a.Name, () => YutPlay(room, new() { Type = "augment", Id = id }));
-                button.Content = card; button.Tag = "augment:" + id; button.HorizontalContentAlignment = HorizontalAlignment.Left;
-                System.Windows.Automation.AutomationProperties.SetName(button, a.Name);
-            }
-            AddButton($"⟳ 다시 제안받기 ({p.DraftRerolls}/1)", () => YutPlay(room, new() { Type = "draftReroll" })).IsEnabled = p.DraftRerolls > 0;
+            AddText($"전략이 바뀌는 순간 · {JeungYut.DraftsOf(p) + 1}/3 증강. 하나를 고르세요.", 11.5, "#A7F3CE", 0, 4, true);
+            AddYutOffers(room, game.Offers, p.DraftRerolls);
+            return;
+        }
+        if (game.Phase == JeungYut.JinxPhase)
+        {
+            if (!mine) { AddText($"{p.Name}님이 징크스 대상을 고르고 있어요.", 11.5, "#91AB9C", 0, 6); return; }
+            AddYutJinxTargets(room, game, game.Active);
             return;
         }
         if (game.Phase == JeungYut.FlickPhase)
         {
+            var key = YutFlickKey(game);
+            if (yutFlickClock?.Key != key) yutFlickClock = (key, YutNow + JeungYut.FlickSeconds * 1000, false);
+            yutClockText = AddText("", 13, "#A7F3CE", 0, 4, true); ShowYutClock(room, game);
             if (!mine) { AddText($"{p.Name}님이 알까기를 조준하고 있어요.", 11.5, "#91AB9C", 0, 6); return; }
-            AddText("당기고, 놓고, 날려요! 판 위의 내 말을 마우스로 뒤로 당겼다 놓으면 반대쪽으로 날아가요. 길게 당길수록 멀리 가고, 빗나가면 내 묶음이 대기로 돌아가요.",
+            AddText("당기고, 놓고, 날려요! 판 위의 내 말을 마우스로 뒤로 당겼다 놓으면 반대쪽으로 날아가요. 길게 당길수록 멀리 가요. 명중하면 상대 자리를 차지하고 턴이 끝나고, 빗나가면 내 묶음이 대기로 돌아가요.",
                 11, "#A7F3CE", 0, 4);
             AddYutRecruit(room, game);
             AddButton("이번 알까기 넘기기", () => YutPlay(room, new() { Type = "skipFlick" }));
@@ -457,7 +515,86 @@ public partial class MainWindow
                 }
             }
         }
+        AddYutSkills(room, game);
         AddYutRecruit(room, game);
+    }
+    // The shared draft: everyone's progress, the countdown, and my own offers (or jinx targets) while I still have to pick.
+    private void AddYutDraft(JeungYutRoom room, JeungYutState game)
+    {
+        var seat = room.IndexOf(userId!); var entry = seat >= 0 ? game.Draft?[seat] : null; var me = seat >= 0 ? game.Players[seat] : null;
+        AddText($"모두 증강을 고르는 중 · 모두 고르면 {game.Players[game.Active].Name}님의 차례로 이어져요.", 11.5, "#A7F3CE", 0, 2, true);
+        yutClockText = AddText("", 11, "#A7F3CE", 0, 4); ShowYutClock(room, game);
+        var status = string.Join("\n", game.Draft!.Select((x, i) => x is null ? null
+            : $"{game.Players[i].Name} · {(x.Done ? "선택 완료 ✓" : x.Stage == "jinx" ? "징크스 대상 고르는 중…" : "고르는 중…")}").Where(x => x is not null));
+        AddText(status, 10.5, "#C9D6CF", 0, 6);
+        if (entry is not { Done: false } || me is null) { AddText("다른 플레이어가 고르기를 기다리고 있어요.", 11, "#91AB9C", 0, 6); return; }
+        if (entry.Stage == "jinx") { AddYutJinxTargets(room, game, seat); return; }
+        AddText($"전략이 바뀌는 순간 · {JeungYut.DraftsOf(me) + 1}/3 증강. 하나를 고르세요.", 11.5, "#A7F3CE", 0, 4, true);
+        AddYutOffers(room, entry.Offers, entry.Rerolls);
+    }
+    private void AddYutOffers(JeungYutRoom room, List<string> offers, int rerolls)
+    {
+        foreach (var id in offers)
+        {
+            var a = JeungYut.AugmentOf(id);
+            var card = new StackPanel();
+            card.Children.Add(new TextBlock { Text = $"{a.Icon}  {a.Name}", FontSize = 12.5, FontWeight = FontWeights.Bold, Foreground = YutTierBrush(a.Tier) });
+            card.Children.Add(new TextBlock { Text = $"{YutTierName(a.Tier)} / {a.Kind}", FontSize = 9.5, Foreground = Theme.Paint("#91AB9C"), Margin = new Thickness(0, 1, 0, 2) });
+            card.Children.Add(new TextBlock { Text = a.Desc, FontSize = 10.5, TextWrapping = TextWrapping.Wrap });
+            var button = AddButton(a.Name, () => YutPlay(room, new() { Type = "augment", Id = id }));
+            button.Content = card; button.Tag = "augment:" + id; button.HorizontalContentAlignment = HorizontalAlignment.Left;
+            System.Windows.Automation.AutomationProperties.SetName(button, a.Name);
+        }
+        AddButton($"⟳ 다시 제안받기 ({rerolls}/1)", () => YutPlay(room, new() { Type = "draftReroll" })).IsEnabled = rerolls > 0;
+    }
+    private void AddYutJinxTargets(JeungYutRoom room, JeungYutState game, int seat)
+    {
+        AddText("☁ 징크스를 걸 상대는? 지목한 상대는 다음 3턴 동안 윷·모가 나오면 걸로 바뀝니다.", 11.5, "#D5B2FF", 0, 4, true);
+        for (var i = 0; i < game.Players.Count; i++)
+        {
+            if (i == seat) continue;
+            var target = i;
+            AddButton($"{game.Players[i].Name}에게 징크스 →", () => YutPlay(room, new() { Type = "jinx", Target = target }), true);
+        }
+    }
+    // The augment skills I can use now: traps, copying, the quake, swapping places and every one-shot skill.
+    private void AddYutSkills(JeungYutRoom room, JeungYutState game)
+    {
+        var p = game.Players[game.Active];
+        string GroupName(string node) => string.Join("·", p.Tokens.Where(t => JeungYut.Position(t) == node).Select(t => t.Id + 1)) + "번 말";
+        void Header(string text, string hint) => AddText(text + (hint.Length > 0 ? " · " + hint : ""), 10.5, "#FFE29A", 4, 2);
+        void Skill(string text, JeungYutAction action) => AddButton(text, () => YutPlay(room, action)).Tag = "skill:" + action.Type;
+        var traps = JeungYut.TrapOptions(game);
+        if (traps.Count > 0)
+        {
+            Header("⚠ 밤길 조심해", "내 말이 선 칸에 덫을 놓아요. 상대가 그 칸에 멈추면 대기로 돌아가요.");
+            foreach (var node in traps) Skill($"{GroupName(node)} 자리에 덫 놓기", new() { Type = "trap", Node = node });
+        }
+        if (JeungYut.CopyOption(game) is { } copy)
+        {
+            Header("⧉ 따라쟁이", $"{game.Players[copy.From].Name}님의 마지막 결과를 그대로 가져와요. 추가 던지기는 없어요.");
+            Skill($"{JeungYut.Label(copy.Value)} 따라 하기 ({p.Copies}/3회)", new() { Type = "copy" });
+        }
+        if (JeungYut.QuakeReady(game))
+        {
+            Header("≋ 지진났다", "판 위의 모든 말이 1칸씩 뒤로! 판당 한 번이에요.");
+            Skill("지진 일으키기", new() { Type = "quake" });
+        }
+        if (JeungYut.SwapReady(game))
+        {
+            var targets = JeungYut.SwapTargets(game, yutSelectedToken);
+            Header("⇄ 자리 바꿔줘", targets.Count > 0 ? "바꿀 상대 말을 고르세요. 바꾸면 턴이 끝나요." : "판 위의 내 말을 먼저 고르면 바꿀 상대 말이 나와요.");
+            foreach (var x in targets)
+                Skill($"{game.Players[x.Owner].Name} {(x.Count > 1 ? $"{x.Count}개 묶음" : $"{x.Token + 1}번 말")} · {JeungYut.SquareLabel(x.Node)}",
+                    new() { Type = "swap", Token = yutSelectedToken, Owner = x.Owner, Target = x.Token });
+        }
+        foreach (var group in JeungYut.SkillActions(game, yutSelectedToken).GroupBy(o => o.Id))
+        {
+            var a = JeungYut.AugmentOf(group.Key);
+            var waiting = group.FirstOrDefault(o => o.Action is null);
+            Header($"{a.Icon} {a.Name}", waiting?.Label ?? "");
+            foreach (var option in group) if (option.Action is { } action) Skill(option.Label, action);
+        }
     }
     // Whether the move carries the picked piece: its whole stack on the board, or exactly that piece from home.
     private static bool YutMovesPiece(List<JeungYutToken> tokens, JeungYutMove m, int? pick)
@@ -510,8 +647,36 @@ public partial class MainWindow
         "aunt" => $"잡힘 면역 {p.Immunity}/3회",
         "recruit" => p.RecruitUsed ? "판당 1회 · 사용 완료" : "판당 1회 · 미사용",
         "shield" => $"호신부 {p.Shields}/2회",
+        "copy" => $"따라하기 {p.Copies}/3회",
+        "insurance" => $"보험 {p.Insurance}/2회",
+        "swap" => p.SwapUsed ? "판당 1회 · 사용 완료" : "판당 1회 · 완주가 뒤질 때",
+        "quake" => p.QuakeUsed ? "판당 1회 · 사용 완료" : "판당 1회 · 미사용",
+        "trap" => "3의 배수 턴마다 덫 · 최대 2개",
+        "garlic" => $"마늘 {4 - (p.Garlic?.Count ?? 4)}/4개",
+        "kim" => p.KimDoneTurn is int done ? (done <= p.KimUntil ? "김첨지 완주!" : "김첨지 시간 초과") : p.KimToken is int kim ? $"{kim + 1}번 말 · {p.KimUntil}번째 턴까지 완주" : "",
+        "trade" or "bundle" or "excess" => $"말 {p.Tokens.Count}개 · 윷가락 {p.Sticks ?? 4}개",
+        _ when p.Uses.TryGetValue(id, out var left) => $"{left}회 남음",
+        "cult" => $"의식 코인 {p.Coins}/12",
+        "coup" => $"잡은 말 {p.CoupKills}/4",
+        "lonely" => $"{p.CaughtBy.Count}명에게 잡힘",
+        "score" => $"악보 {new[] { -1, 1, 2, 3, 4, 5 }.Count(p.Thrown.Contains)}/6",
+        "fisher" => $"다음 차례 개 {p.FishBonus} · {p.FishCount}/2",
+        "vanguard" when p.Vanguard is int v => $"선봉장 {v + 1}번 말",
+        "marathon" when p.Marathon is int m => $"마라토너 {m + 1}번 말",
+        "chalice" => p.ChaliceTurn == p.Turn ? "이번 차례에 마심 · 모 조심!" : "차례마다 1회",
         _ => "",
     };
+    // Effects that last a while: skipped turns, a domain, a jinx and the 김첨지 deadline.
+    private static string YutPlayerNotes(JeungYutPlayer p, bool active)
+    {
+        var notes = new List<string>();
+        if (p.Shields > 0) notes.Add($"호신부 {p.Shields}회");
+        if (p.Skip > 0) notes.Add($"⏸ 차례 {p.Skip}번 쉼");
+        if (p.Domain is { } d) notes.Add($"⬚ 영역 전개 {d.Token + 1}번 말 · {d.Until}번째 턴 시작까지");
+        if (p.JinxUntil > p.Turn || (p.JinxUntil == p.Turn && p.Turn > 0 && active)) notes.Add($"☁ 징크스 · {p.JinxUntil}번째 턴까지 윷·모→걸");
+        if (p.Augments.Contains("kim") && p.KimToken is int kim && p.KimDoneTurn is null && p.Turn <= p.KimUntil) notes.Add($"☂ 김첨지 {kim + 1}번 말 · {p.KimUntil}번째 턴까지");
+        return string.Join(" · ", notes);
+    }
     // Name plate: color, finished / waiting / on-board counts and the augments, whose tooltips explain them.
     private Border YutPlate(JeungYutRoom room, int seat)
     {
@@ -536,10 +701,12 @@ public partial class MainWindow
         else if (player is null) detail = seatInfo.Ready ? "준비 완료 ✓" : "준비 대기";
         else
         {
-            int done = player.Tokens.Count(t => t.Done), home = player.Tokens.Count(t => JeungYut.Position(t) == JeungYut.Home);
-            detail = $"완주 {done}/4 · 창고 {home} · 판 {4 - done - home}" + (player.Boost > 0 ? $" · 추격 +{player.Boost}" : "");
+            int count = player.Tokens.Count, done = player.Tokens.Count(t => t.Done), home = player.Tokens.Count(t => JeungYut.Position(t) == JeungYut.Home);
+            detail = $"{player.Turn}번째 턴 · 완주 {done}/{count} · 창고 {home} · 판 {count - done - home}" + (player.Boost > 0 ? $" · 추격 +{player.Boost}" : "");
         }
         body.Children.Add(new TextBlock { Text = detail, FontSize = 10, Foreground = Theme.Paint(seatInfo is null ? "#6F8579" : "#C9D6CF"), TextWrapping = TextWrapping.Wrap });
+        if (player is not null && YutPlayerNotes(player, current) is { Length: > 0 } notes)
+            body.Children.Add(new TextBlock { Text = notes, FontSize = 9.5, Foreground = Theme.Paint("#D5B2FF"), TextWrapping = TextWrapping.Wrap });
         if (player is { Augments.Count: > 0 })
         {
             var augments = new WrapPanel();
@@ -587,8 +754,10 @@ public partial class MainWindow
             canvas.Children.Add(new Line { X1 = shot.FromX, Y1 = shot.FromY, X2 = shot.ToX, Y2 = shot.ToY, Stroke = Theme.Paint("#E5484D"),
                 StrokeThickness = 5, StrokeDashArray = [2, 1.5], IsHitTestVisible = false });
         var highlight = new Ellipse { Width = 68, Height = 68, Stroke = Fixed(255, 236, 140), StrokeThickness = 7, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+        AddYutMarks(canvas, game, Place);
         var phase = game.Phase;
-        var picking = mine && phase is JeungYut.Roll or JeungYut.Move && game.Pending.Count > 0;
+        // A piece can be picked whenever I may act: for its moves, and for skills aimed at a piece on the board.
+        var picking = mine && phase is JeungYut.Roll or JeungYut.Move;
         var flicking = mine && phase == JeungYut.FlickPhase;
         for (var owner = 0; owner < game.Players.Count; owner++)
         {
@@ -603,6 +772,10 @@ public partial class MainWindow
                 var piece = new Grid { Width = 72, Height = 72, Tag = $"piece:{owner}:{lead}",
                     ToolTip = $"{room.Players[owner].Id} · {string.Join("·", tokens.Select(t => t.Id + 1))}번 말{(tokens.Count > 1 ? $" ({tokens.Count}개 업힘)" : "")}" };
                 if (selected) piece.Children.Add(new Ellipse { Width = 70, Height = 70, Stroke = Fixed(255, 236, 140), StrokeThickness = 7 });
+                // Rings for a shield, a soul inside and a piece held in place.
+                if (tokens.Any(t => t.Soul)) piece.Children.Add(new Ellipse { Width = 72, Height = 72, Stroke = Theme.Paint("#8B5CF6"), StrokeThickness = 4, StrokeDashArray = [1.5, 2] });
+                if (tokens.Any(t => t.Shielded)) piece.Children.Add(new Ellipse { Width = 66, Height = 66, Stroke = Theme.Paint("#D99A00"), StrokeThickness = 5 });
+                if (tokens.Any(t => JeungYut.IsFrozen(game.Players[owner], t))) piece.Children.Add(new Ellipse { Width = 58, Height = 58, Stroke = Fixed(191, 230, 245), StrokeThickness = 5, StrokeDashArray = [1, 1.2] });
                 if (tokens.Count > 1) piece.Children.Add(new Ellipse { Width = 62, Height = 62, Stroke = Theme.Paint(YutPieceFill[owner]), StrokeThickness = 4 });
                 piece.Children.Add(new Ellipse { Width = 52, Height = 52, Fill = Theme.Paint(YutPieceFill[owner]), Stroke = Brushes.White, StrokeThickness = 4 });
                 piece.Children.Add(new TextBlock { Text = tokens.Count > 1 ? $"×{tokens.Count}" : (lead + 1).ToString(), FontSize = 26, FontWeight = FontWeights.Bold,
@@ -640,6 +813,34 @@ public partial class MainWindow
         canvas.Children.Add(highlight);
         var view = new Viewbox { Child = canvas, Width = YutBoardSide, Height = YutBoardSide };
         return (new Border { Name = "YutBoard", Child = view, VerticalAlignment = VerticalAlignment.Top }, highlight);
+    }
+    // What augments left on the board: traps and party squares, poop, garlic, sniper sights, the reaper and bonfires.
+    private static void AddYutMarks(Canvas canvas, JeungYutState game, Action<FrameworkElement, double, double> place)
+    {
+        void Symbol(string text, string color, (double X, double Y) at, double dx, double dy) =>
+            place(new TextBlock { Text = text, FontSize = 30, FontWeight = FontWeights.Bold, Foreground = Theme.Paint(color), Width = 44, Height = 44,
+                TextAlignment = TextAlignment.Center, IsHitTestVisible = false }, at.X + dx, at.Y + dy);
+        void Ring(string color, (double X, double Y) at, double size, DoubleCollection dash) =>
+            place(new Ellipse { Width = size, Height = size, Stroke = Theme.Paint(color), StrokeThickness = 4, StrokeDashArray = dash, IsHitTestVisible = false }, at.X, at.Y);
+        foreach (var trap in game.Traps)
+        {
+            var at = JeungYut.Nodes[trap.Node];
+            if (trap.Kind == "poop") { Symbol("◉", "#A47148", at, -24, -24); continue; }
+            var color = trap.Kind == "reward" ? "#D99A00" : YutPieceFill[trap.Owner];
+            Ring(color, at, 60, trap.Kind == "reward" ? [.5, 1.2] : [1.5, 1.2]);
+            Symbol(trap.Kind == "reward" ? "★" : "⚠", trap.Kind == "reward" ? "#D99A00" : "#E5484D", at, 24, -24);
+        }
+        for (var owner = 0; owner < game.Players.Count; owner++)
+        {
+            foreach (var node in game.Players[owner].Garlic ?? []) Symbol("❦", YutPieceFill[owner], JeungYut.Nodes[node], -24, -24);
+            if (game.Players[owner].Bonfire is { } fire) Symbol("♨", "#F0A35A", JeungYut.Nodes[fire.Node], -24, 24);
+        }
+        foreach (var shot in game.Snipes)
+        {
+            var at = JeungYut.Nodes[shot.Node];
+            Ring("#E5484D", at, 70, [2.5, 1.5]); Symbol("⌖", "#E5484D", at, 0, -40);
+        }
+        if (game.Reaper is { } reaper) Symbol("☠", "#2B2118", JeungYut.Nodes[reaper.Node], 24, 24);
     }
     // Press a piece, drag the opposite way of the shot and release: the pull length sets the power, like the web version.
     private void AttachYutFlick(JeungYutRoom room, Canvas canvas, FrameworkElement piece, int token, (double X, double Y) source)

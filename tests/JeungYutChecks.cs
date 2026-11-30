@@ -67,7 +67,7 @@ internal static class JeungYutChecks
             assert(acc.Pending.Select(r => r.Value).SequenceEqual([4, 5, 2]) && acc.Throws == 0 && acc.Active == 0, "윷·모 결과 모으기 오류");
             var yut = Fresh(); Put(yut, 1, 0, "o4"); Roll(yut, 15.1 / 16); Move(yut); assert(yut.Throws == 1, "윷으로 잡으면 추가 던지기 중복");
         });
-        check("증윷 호신부·특수 승리·증강 드래프트", () =>
+        check("증윷 호신부·특수 승리·3·6·9턴 동시 증강 선택", () =>
         {
             var s = Fresh(); s.Players[1].Shields = 2; Put(s, 0, 0, "o2"); Put(s, 1, 0, "o4"); Pending(s, 2); Move(s);
             assert(At(s, 0, 0) == "o2" && At(s, 1, 0) == "o4" && s.Players[1].Shields == 1, "호신부 오류");
@@ -78,25 +78,36 @@ internal static class JeungYutChecks
             line.Players[0].Augments = ["line"]; JeungYut.CheckWin(line, 0); assert(line.Winner == 0, "일렬횡대 승리 오류");
             var gap = Fresh(); gap.Players[0].Augments = ["line"]; foreach (var (n, i) in new[] { ("o1", 0), ("o2", 1), ("o4", 2), ("o5", 3) }) Put(gap, 0, i, n);
             JeungYut.CheckWin(gap, 0); assert(gap.Winner is null, "끊긴 일렬횡대를 승리로 판정");
-            var d = Fresh(); var history = new List<int>[] { [], [] }; var guard = 0;
-            while (d.Players.Any(p => p.Turn < 16) && guard++ < 200)
+            var d = Fresh(); var rounds = new List<int>(); var guard = 0;
+            while (d.Players[d.First!.Value].Turn < 10 && d.Winner is null && guard++ < 300)
             {
-                if (d.Phase == JeungYut.Augment)
+                if (d.Phase == JeungYut.DraftPhase)
                 {
-                    var p = d.Players[d.Active]; history[d.Active].Add(p.Turn); assert(d.Offers.Count == 3, "증강 제안 3개");
-                    if (p.DraftRerolls > 0)
+                    rounds.Add(d.Players[d.First!.Value].Turn); assert(d.Active == d.First, "선 플레이어 차례에 증강 선택");
+                    // The second player picks first: picks need not follow the turn order.
+                    foreach (var i in new[] { 1, 0 })
                     {
-                        var old = d.Offers.ToList(); JeungYut.Act(d, new() { Type = "draftReroll" }, Fixed);
-                        assert(d.Offers.All(x => !old.Contains(x)), "다시 제안받기에 같은 증강"); Reject(() => JeungYut.Act(d, new() { Type = "draftReroll" }, Fixed));
+                        var entry = d.Draft![i]!; assert(entry.Offers.Count == 3 && entry.Rerolls == 1, "증강 제안 3개 · 다시 제안받기 1번");
+                        var old = entry.Offers.ToList(); JeungYut.Act(d, new() { Type = "draftReroll", Player = i }, Fixed);
+                        assert(d.Draft[i]!.Offers.All(x => !old.Contains(x)), "다시 제안받기에 같은 증강");
+                        Reject(() => JeungYut.Act(d, new() { Type = "draftReroll", Player = i }, Fixed)); Reject(() => JeungYut.Act(d, new() { Type = "roll" }, Fixed));
+                        var id = d.Draft[i]!.Offers.FirstOrDefault(x => x is not ("choice" or "objection" or "catlover" or "cat" or "chance")) ?? d.Draft[i]!.Offers[0];
+                        JeungYut.Act(d, new() { Type = "augment", Id = id, Player = i }, Fixed);
+                        if (i == 1 && d.Winner is null)
+                        {
+                            assert(d.Phase == JeungYut.DraftPhase, "모두 고를 때까지 증강 선택 유지");
+                            Reject(() => JeungYut.Act(d, new() { Type = "augment", Id = id, Player = 1 }, Fixed));
+                        }
                     }
-                    JeungYut.Act(d, new() { Type = "augment", Id = d.Offers.FirstOrDefault(x => x != "choice") ?? d.Offers[0] }, Fixed);
+                    if (d.Winner is not null) break;
+                    assert(d.Phase != JeungYut.DraftPhase && d.Draft is null, "모두 고르면 이어서 진행");
                 }
                 foreach (var p in d.Players) foreach (var t in p.Tokens) { t.Path = []; t.Done = false; }
                 if (d.Phase == JeungYut.FlickPhase) JeungYut.Act(d, new() { Type = "skipFlick" }, Fixed);
                 if (d.Throws > 0) JeungYut.Act(d, new() { Type = "roll", Value = 1 }, Draw(1.1 / 16));
                 else if (d.Pending.Count > 0) { var a = JeungYut.LegalMoves(d)[0]; JeungYut.Act(d, new() { Type = "move", Token = a.Token, Result = a.Result, Route = a.Route }, Fixed); }
             }
-            assert(guard < 200 && history.All(h => h.SequenceEqual([5, 10, 15])) && d.Players.All(p => p.Augments.Count == 3), "5·10·15턴 증강 오류");
+            assert(guard < 300 && d.Winner is null && rounds.SequenceEqual([3, 6, 9]) && d.Players.All(p => p.Drafts == 3), "선 플레이어의 3·6·9턴에 모두 동시에 증강 선택");
         });
         check("증윷 작지만 확실한·한 번 더 생각해·앞으로만·나 홀로·큰 걸음", () =>
         {
@@ -114,13 +125,14 @@ internal static class JeungYutChecks
             var fin = Fresh(); fin.Players[0].Augments = ["finish"]; Put(fin, 0, 0, "o0"); Pending(fin, 1); Move(fin);
             assert(fin.Throws == 1 && fin.Players[0].FinishUsed, "완주의 기세 오류");
         });
-        check("증윷 알까기: 첫 충돌·방어·빗나감·짧은 당김 거부", () =>
+        check("증윷 알까기: 첫 충돌·명중 후 자리 차지·방어·빗나감·짧은 당김 거부·시간 초과", () =>
         {
             var hit = JeungYut.SimulateFlick((0, 0), 1, 0, 650, [(200, 0, "first"), (400, 0, "second")]);
             assert(hit.Hit == "first" && JeungYut.SimulateFlick((0, 0), 1, 0, 80, [(200, 0, "first")]).Hit is null, "충돌 계산 오류");
             var s = Fresh(); s.Players[0].Augments = ["flick"]; Put(s, 0, 0, "o1"); Put(s, 1, 0, "o4"); s.Phase = JeungYut.FlickPhase;
-            JeungYut.Act(s, Flick(0, 0, JeungYut.FlickMaxPull), Fixed);
-            assert(At(s, 1, 0) == "home" && s.Throws == 2 && At(s, 0, 0) == "o1" && s.Flick!.Outcome == "hit", "알까기 명중 오류");
+            Put(s, 1, 0, "o1", "o2", "o3", "o4"); JeungYut.Act(s, Flick(0, 0, JeungYut.FlickMaxPull), Fixed);
+            assert(At(s, 1, 0) == "home" && s.Players[0].Tokens[0].Path.SequenceEqual(["o1", "o2", "o3", "o4"]) && s.Active == 1 && s.Flick!.Outcome == "hit" &&
+                s.Log.First(text => text.Contains("알까기")).Contains("턴 종료"), "알까기 명중은 상대 자리를 차지하고 턴 종료");
             Reject(() => JeungYut.Act(s, Flick(0, 0, JeungYut.FlickMaxPull), Fixed));
             var block = Fresh(); Put(block, 0, 0, "o1"); Put(block, 1, 0, "o4"); block.Players[1].Shields = 1; block.Phase = JeungYut.FlickPhase;
             JeungYut.Act(block, Flick(0, 0, JeungYut.FlickMaxPull), Fixed); assert(block.Throws == 1 && At(block, 1, 0) == "o4", "알까기 방어 오류");
@@ -135,6 +147,9 @@ internal static class JeungYutChecks
                 new JeungYutAction { Type = "flick", Token = 0 }, Flick(3, 0, 90) })
             { Reject(() => JeungYut.Act(bad, action, Fixed)); assert(Json(bad) == before, "잘못된 알까기가 상태를 바꿈"); }
             JeungYut.Act(bad, new() { Type = "skipFlick" }, Fixed); assert(bad.Phase == JeungYut.Roll, "알까기 넘기기 오류");
+            var late = Fresh(); Put(late, 0, 0, "o3"); Put(late, 1, 0, "o7"); late.Phase = JeungYut.FlickPhase; JeungYut.Act(late, new() { Type = "flickTimeout" }, Fixed);
+            assert(late.Active == 1 && late.Phase != JeungYut.FlickPhase && At(late, 0, 0) == "o3" && late.Log.Any(text => text.Contains("알까기 시간 초과")), "알까기 시간 초과는 턴 종료");
+            Reject(() => JeungYut.Act(late, new() { Type = "flickTimeout" }, Fixed));
         });
         check("증윷 도파민장아찌·어쩌라고아줌마·반찬맨", () =>
         {
@@ -183,9 +198,9 @@ internal static class JeungYutChecks
             var none = Recruit(JeungYut.Roll); none.Players[0].Tokens[1].Done = false; var before = Json(none);
             Reject(() => JeungYut.Act(none, new() { Type = "recruit", Reserve = 3, Target = 2 }, Fixed)); assert(Json(none) == before, "조건 미달 집결이 상태를 바꿈");
         });
-        check("증윷 2~4인 무작위 판이 모두 끝나고 저장·복원돼도 같은 상태", () =>
+        check("증윷 증강 79종 · 2~4인 무작위 판이 모두 끝나고 저장·복원돼도 같은 상태", () =>
         {
-            assert(JeungYut.Augments.Length == 17, "증강 17종");
+            assert(JeungYut.Augments.Length == 79 && JeungYut.Augments.Select(a => a.Id).Distinct().Count() == 79, "증강 79종");
             Reject(() => JeungYut.Create(["혼자"], true, Fixed)); Reject(() => JeungYut.Create(["a", "b", "c", "d", "e"], true, Fixed));
             foreach (var count in new[] { 2, 3, 4 })
                 for (var seed = 1u; seed <= 15; seed++)
@@ -196,7 +211,12 @@ internal static class JeungYutChecks
                     while (s.Winner is null && actions++ < 4000)
                     {
                         var recruits = JeungYut.RecruitOptions(s);
-                        JeungYutAction action = s.Phase == JeungYut.Augment ? new() { Type = "augment", Id = s.Offers[0] }
+                        var drafter = s.Draft?.FindIndex(x => x is { Done: false }) ?? -1;
+                        JeungYutAction action = s.Phase == JeungYut.DraftPhase
+                                ? s.Draft![drafter]!.Stage == "jinx" ? new() { Type = "jinx", Player = drafter, Target = (drafter + 1) % count }
+                                : new() { Type = "augment", Player = drafter, Id = s.Draft[drafter]!.Offers[0] }
+                            : s.Phase == JeungYut.Augment ? new() { Type = "augment", Id = s.Offers[0] }
+                            : s.Phase == JeungYut.JinxPhase ? new() { Type = "jinx", Target = (s.Active + 1) % count }
                             : recruits.Count > 0 ? new() { Type = "recruit", Reserve = recruits[0].Reserve, Target = recruits[0].Target }
                             : s.Phase == JeungYut.FlickPhase ? new() { Type = "skipFlick" }
                             : s.Throws > 0 ? new() { Type = "roll", Value = Random() < .5 ? 1 : 2 }
@@ -205,8 +225,74 @@ internal static class JeungYutChecks
                         JeungYut.Act(s, action, Random);
                         s = JsonSerializer.Deserialize<JeungYutState>(JsonSerializer.Serialize(s))!;
                     }
-                    assert(s.Winner is not null && s.Players.All(p => p.Augments.Count <= 3), $"{count}인 {seed}번 판이 끝나지 않음");
+                    assert(s.Winner is not null && s.Players.All(p => JeungYut.DraftsOf(p) <= 3), $"{count}인 {seed}번 판이 끝나지 않음");
                 }
+        });
+        check("증윷 선은 무작위 · 4인은 1 → 2 → 4 → 3 순서 · 2인전 징크스는 바로, 3인 이상은 지목", () =>
+        {
+            var firsts = new HashSet<int>();
+            for (var k = 0; k < 4; k++)
+            {
+                var g = JeungYut.Create(["A", "B", "C", "D"], true, Draw((k + .5) / 4)); firsts.Add(g.First!.Value);
+                assert(g.Active == g.First && g.Log.Contains($"{g.Players[g.First.Value].Name}님 선! 시계 방향으로 차례가 돌아갑니다."), "선 알림 오류");
+            }
+            assert(firsts.Count == 4, "선이 무작위가 아님");
+            var s = JeungYut.Create(["A", "B", "C", "D"], true, Draw(0));
+            for (var turn = 0; turn < 8; turn++) { assert(s.Active == new[] { 0, 1, 3, 2 }[turn % 4], "4인 차례 순서 오류"); Roll(s, 1.1 / 16); }
+            assert(s.Players.Select(p => p.Turn).SequenceEqual([3, 2, 2, 2]) && s.Phase == JeungYut.DraftPhase, "선의 3번째 턴에 증강 선택");
+            var two = Fresh(); Pick(two, "jinx"); assert(two.Players[1].JinxUntil == 3 && two.Phase != JeungYut.JinxPhase, "2인전 징크스 오류");
+            two.Active = 1; two.Players[1].Turn = 1; two.Phase = JeungYut.Roll; two.Throws = 1; two.Pending = []; Roll(two, 15.1 / 16);
+            assert(two.Pending[0].Value == 3, "징크스 중 윷이 걸로 바뀌지 않음");
+            var three = JeungYut.Create(["A", "B", "C"], true, Draw(0)); Pick(three, "jinx"); assert(three.Phase == JeungYut.JinxPhase, "3인 징크스 지목 단계");
+            Reject(() => JeungYut.Act(three, new() { Type = "jinx", Target = 0 }, Fixed)); JeungYut.Act(three, new() { Type = "jinx", Target = 2 }, Fixed);
+            assert(three.Players[2].JinxUntil == 3 && three.Players[1].JinxUntil == 0 && three.Phase == JeungYut.Roll, "징크스 지목 오류");
+        });
+        check("증윷 증강 선택 시간 초과는 맨 앞 증강(이의있음! 제외)을 고르고 이어감", () =>
+        {
+            var s = JeungYut.Create(["A", "B", "C"], true, Draw(0)); s.Players[0].Turn = 2; s.Active = 2; Roll(s, 1.1 / 16);
+            assert(s.Phase == JeungYut.DraftPhase, "증강 선택 시작");
+            s.Draft![1]!.Offers = ["objection", "tower", "line"]; s.Draft[2]!.Offers = ["jinx", "tower", "line"];
+            JeungYut.Act(s, new() { Type = "augment", Player = 0, Id = s.Draft[0]!.Offers.First(x => x is not ("objection" or "jinx" or "cat" or "catlover" or "chance")) }, Fixed);
+            JeungYut.Act(s, new() { Type = "draftTimeout" }, Fixed);
+            assert(s.Draft is null && s.Phase != JeungYut.DraftPhase && s.Active == 0 && s.Players[1].Augments.Contains("tower") && s.Players[2].Augments.Contains("jinx") &&
+                s.Players.Where((_, i) => i != 2).Any(p => p.JinxUntil > 0) && s.Players.All(p => p.Drafts == 1), "시간 초과 자동 선택 오류");
+        });
+        check("증윷 밤길 조심해·실손보험·등가교환·짐덩이와 복덩이", () =>
+        {
+            var s = Fresh(); Pick(s, "trap"); s.Players[0].Turn = 3; Put(s, 0, 0, "o3");
+            assert(JeungYut.TrapOptions(s).SequenceEqual(["o3"]), "덫 위치 오류"); JeungYut.Act(s, new() { Type = "trap", Node = "o3" }, Fixed);
+            assert(JeungYut.TrapOptions(s).Count == 0, "한 턴에 덫 두 번");
+            s.Active = 1; Put(s, 1, 0, "o1"); Pending(s, 2); Move(s);
+            assert(At(s, 1, 0) == "home" && At(s, 0, 0) == "home" && s.Traps.Count == 0, "덫에 멈춘 상대가 대기로 돌아가지 않음");
+            var insured = Fresh(); insured.Active = 1; Pick(insured, "insurance"); insured.Active = 0; Put(insured, 0, 0, "o2"); Put(insured, 1, 0, "o1", "o2", "o3", "o4"); Pending(insured, 2); Move(insured);
+            assert(At(insured, 1, 0) == "o3" && insured.Players[1].Insurance == 1 && !insured.Players[1].Tokens[0].Returning, "실손보험 오류");
+            var trade = Fresh(); Put(trade, 0, 0, "o4"); Pick(trade, "trade");
+            assert(trade.Players[0].Tokens.Count == 3 && trade.Players[0].Tokens.Select(t => t.Id).SequenceEqual([0, 1, 2]) && At(trade, 0, 0) == "o4", "등가교환 말 정리 오류");
+            foreach (var t in trade.Players[0].Tokens) t.Done = true;
+            JeungYut.CheckWin(trade, 0); assert(trade.Winner == 0 && trade.WinReason!.Contains("3개"), "말 3개 완주 승리");
+            var bundle = Fresh(); Pick(bundle, "bundle"); assert(bundle.Players[0].Tokens.Count == 5 && bundle.Players[0].Sticks == 5, "짐덩이와 복덩이 오류");
+            foreach (var t in bundle.Players[0].Tokens.Take(4)) t.Done = true;
+            JeungYut.CheckWin(bundle, 0); assert(bundle.Winner is null, "말 5개 중 4개 완주로 승리");
+        });
+        check("증윷 방: 증강 선택은 각자 자리에서 동시에 · 마감이 지나면 방이 대신 고름", () =>
+        {
+            var start = DateTimeOffset.UnixEpoch;
+            var room = new JeungYutRoom { Id = Guid.NewGuid(), Players = [new() { Id = "a" }, new() { Id = "b" }] };
+            room.SetReady("a", true, Fixed); room.SetReady("b", true, Fixed);
+            assert(room.LastMessage == "a님 선! 시계 방향으로 차례가 돌아갑니다.", "선 알림 오류");
+            for (var guard = 0; room.Game!.Phase != JeungYut.DraftPhase && guard < 20; guard++)
+                room.Act(room.CurrentPlayerId!, room.Revision, new() { Type = "roll" }, Draw(1.1 / 16), start);
+            assert(room.Game.Phase == JeungYut.DraftPhase && room.Deadline == start + TimeSpan.FromSeconds(JeungYut.DraftSeconds) + JeungYut.DraftGrace, "증강 선택 마감 설정");
+            var offer = room.Game.Draft![1]!.Offers.First(x => x != "objection");
+            room.Act("b", 0, new() { Type = "augment", Id = offer }, Fixed, start + TimeSpan.FromSeconds(30));
+            assert(room.Game.Draft![1]!.Done && room.Game.Players[1].Augments.Contains(offer) && room.Deadline == start + TimeSpan.FromSeconds(92), "차례가 아니어도 내 자리 증강 선택");
+            Reject(() => room.Act("b", room.Revision, new() { Type = "augment", Id = offer }, Fixed, start));
+            Reject(() => room.Act("a", room.Revision, new() { Type = "draftTimeout" }, Fixed, start));
+            assert(!room.Expire(start + TimeSpan.FromSeconds(91), Fixed), "마감 전 자동 선택");
+            assert(room.Expire(start + TimeSpan.FromSeconds(92), Fixed) && room.Game.Phase != JeungYut.DraftPhase && JeungYut.DraftsOf(room.Game.Players[0]) == 1 &&
+                room.Deadline is null, "마감 후 남은 증강 자동 선택");
+            room.Game.Phase = JeungYut.FlickPhase; room.Deadline = start; var flicker = room.Game.Active;
+            assert(room.Expire(start, Fixed) && room.Game.Active != flicker && room.Game.Log.Any(text => text.Contains("알까기 시간 초과")), "알까기 마감 후 턴 종료");
         });
         check("증윷 방: 2~4인 준비·차례 검증·기권·승패 기록", () =>
         {

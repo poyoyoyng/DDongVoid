@@ -89,9 +89,25 @@ internal static class JeungYutUiChecks
             bool Stage(MainWindow w) => Find<FrameworkElement>((DependencyObject)w.Content).Any(e => e.Name == "YutThrowStage");
             bool Hopping(MainWindow w) => Get(w, "yutMotion") is not null;
             var moved = false; bool sawStage = false, sawStageOther = false, sawHop = false;
+            // Augments that cannot end the game or start a flick on their own, so the rest of the walk-through stays predictable.
+            string[] calm = ["stride", "solo", "forward", "finish", "hunter", "comeback", "reroll", "shield", "aunt", "insurance", "friend", "treason", "jajinmori", "fisher"];
             for (var step = 0; step < 8; step++)
             {
                 Wait(() => !Animating(host) && !Animating(guest));
+                if (Room(host).Game!.Phase == JeungYut.DraftPhase)
+                {
+                    // Both screens pick at the same time, the one whose turn it is not first.
+                    foreach (var dw in new[] { Other(), Current() })
+                    {
+                        Set(dw, "yutDrawn", null); Call(dw, "DrawYutRoom"); Layout(dw);
+                        var offers = Buttons(dw).Where(b => b.Tag is string tag && tag.StartsWith("augment:")).ToList();
+                        Assert(offers.Count == 3, "증강 선택 때 두 화면 모두 제안 3개 표시");
+                        var choice = offers.FirstOrDefault(b => calm.Contains(((string)b.Tag).Split(':')[1])) ?? offers.First(b => (string)b.Tag != "augment:objection");
+                        var picked = Room(dw).Revision; Press(choice);
+                        Wait(() => Idle() && Room(host).Revision > picked && Room(guest).Revision > picked);
+                    }
+                    continue;
+                }
                 var w = Current(); Set(w, "yutDrawn", null); Call(w, "DrawYutRoom"); Layout(w);
                 var game = Room(w).Game!; var buttons = Buttons(w);
                 var button = game.Phase == JeungYut.Augment ? buttons.First(b => b.Tag is string tag && tag.StartsWith("augment:"))
@@ -145,6 +161,17 @@ internal static class JeungYutUiChecks
             Set(host, "yutRoom", shotRoom); Set(host, "yutDrawn", null); Call(host, "DrawYutRoom"); Layout(host);
             Assert(Animating(host) && Find<TextBlock>((DependencyObject)host.Content).Any(t => t.Text == "제대로 맞았다!"), "알까기 명중은 비행 애니메이션과 결과를 보여 줌");
             Wait(() => !Animating(host));
+            var draftRoom = Room(host).Copy(); var draftGame = draftRoom.Game!; draftGame.Flick = null; draftGame.Phase = JeungYut.DraftPhase;
+            draftGame.Draft = [new() { Offers = ["tower", "trap", "dogs"] }, new() { Offers = ["line", "copy", "quake"], Done = true }];
+            draftRoom.Deadline = DateTimeOffset.UtcNow.AddSeconds(60);
+            draftGame.Traps = [new() { Node = "o7", Owner = 1 }, new() { Node = "o8", Owner = 0, Kind = "reward" }, new() { Node = "o9", Owner = 1, Kind = "poop" }];
+            draftGame.Players[0].Garlic = ["o11"]; draftGame.Reaper = new() { Node = "c", Owner = 1 }; draftGame.Snipes = [new() { Node = "o12", Owner = 0 }];
+            draftGame.Players[1].Tokens[0].Path = ["o1", "o2"]; draftGame.Players[1].Tokens[0].Shielded = true; draftGame.Players[1].Tokens[0].Soul = true;
+            Set(host, "yutRoom", draftRoom); Set(host, "yutDrawn", null); Call(host, "DrawYutRoom"); Layout(host); Screenshot(host, "-draft");
+            var texts = Find<TextBlock>((DependencyObject)host.Content).Select(t => t.Text).ToList();
+            Assert(Buttons(host).Count(b => b.Tag is string tag && tag.StartsWith("augment:")) == 3 && texts.Any(t => t.StartsWith("⏱ ")) &&
+                texts.Any(t => t.Contains("선택 완료 ✓")) && texts.Any(t => t == "⚠") && texts.Any(t => t == "❦") && texts.Any(t => t == "☠"),
+                "증강 선택은 내 제안·남은 시간·모두의 진행 상황을 보여 주고 말판에 덫·마늘·사신을 표시");
             Set(host, "yutRoom", store.Join(id, "p0")); Set(host, "yutPreviousGame", Room(host).Game); Set(host, "yutDrawn", null); Call(host, "DrawYutRoom");
             Click(guest, "기권하기"); Layout(guest);
             Assert(Room(guest).Status == JeungYutStatus.Playing && Buttons(guest).Any(b => Label(b) == "정말 기권할까요?"), "기권은 한 번 더 눌러야 확정");
@@ -162,7 +189,7 @@ internal static class JeungYutUiChecks
             Wait(() => Idle() && Equals(Get(host, "panel"), "jeungyut-lobby") && Equals(Get(guest, "panel"), "jeungyut-lobby"));
             Assert(store.Rooms().Count == 0, "방장 삭제 시 두 화면 모두 목록 복귀");
             Click(host, "규칙 · 증강 도감"); Layout(host);
-            Assert(Equals(Get(host, "panel"), "jeungyut-guide") && JeungYut.Augments.All(a => Find<TextBlock>((DependencyObject)host.Content).Any(t => t.Text.EndsWith(a.Name))), "증강 도감에 17종 표시");
+            Assert(Equals(Get(host, "panel"), "jeungyut-guide") && JeungYut.Augments.All(a => Find<TextBlock>((DependencyObject)host.Content).Any(t => t.Text.EndsWith(a.Name))), "증강 도감에 79종 표시");
             Set(host, "rankingGame", Enum.Parse(typeof(MainWindow).GetNestedType("RankingGame", BindingFlags.NonPublic)!, "JeungYut"));
             Call(host, "ShowRankings");
             Wait(() => Find<TextBlock>((DependencyObject)host.Content).Any(t => t.Text.StartsWith("내 순위  1위")));
