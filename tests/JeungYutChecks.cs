@@ -91,7 +91,7 @@ internal static class JeungYutChecks
                         var old = entry.Offers.ToList(); JeungYut.Act(d, new() { Type = "draftReroll", Player = i }, Fixed);
                         assert(d.Draft[i]!.Offers.All(x => !old.Contains(x)), "다시 제안받기에 같은 증강");
                         Reject(() => JeungYut.Act(d, new() { Type = "draftReroll", Player = i }, Fixed)); Reject(() => JeungYut.Act(d, new() { Type = "roll" }, Fixed));
-                        var id = d.Draft[i]!.Offers.FirstOrDefault(x => x is not ("choice" or "objection" or "catlover" or "cat" or "chance")) ?? d.Draft[i]!.Offers[0];
+                        var id = d.Draft[i]!.Offers.FirstOrDefault(x => x is not ("choice" or "objection" or "chance")) ?? d.Draft[i]!.Offers[0];
                         JeungYut.Act(d, new() { Type = "augment", Id = id, Player = i }, Fixed);
                         if (i == 1 && d.Winner is null)
                         {
@@ -198,9 +198,9 @@ internal static class JeungYutChecks
             var none = Recruit(JeungYut.Roll); none.Players[0].Tokens[1].Done = false; var before = Json(none);
             Reject(() => JeungYut.Act(none, new() { Type = "recruit", Reserve = 3, Target = 2 }, Fixed)); assert(Json(none) == before, "조건 미달 집결이 상태를 바꿈");
         });
-        check("증윷 증강 79종 · 2~4인 무작위 판이 모두 끝나고 저장·복원돼도 같은 상태", () =>
+        check("증윷 증강 76종 · 2~4인 무작위 판이 모두 끝나고 저장·복원돼도 같은 상태", () =>
         {
-            assert(JeungYut.Augments.Length == 79 && JeungYut.Augments.Select(a => a.Id).Distinct().Count() == 79, "증강 79종");
+            assert(JeungYut.Augments.Length == 76 && JeungYut.Augments.Select(a => a.Id).Distinct().Count() == 76 && JeungYut.Augments.All(a => a.Id is not ("cat" or "chosen" or "catlover")), "증강 76종 · 고양이 증강 없음");
             Reject(() => JeungYut.Create(["혼자"], true, Fixed)); Reject(() => JeungYut.Create(["a", "b", "c", "d", "e"], true, Fixed));
             foreach (var count in new[] { 2, 3, 4 })
                 for (var seed = 1u; seed <= 15; seed++)
@@ -252,7 +252,7 @@ internal static class JeungYutChecks
             var s = JeungYut.Create(["A", "B", "C"], true, Draw(0)); s.Players[0].Turn = 2; s.Active = 2; Roll(s, 1.1 / 16);
             assert(s.Phase == JeungYut.DraftPhase, "증강 선택 시작");
             s.Draft![1]!.Offers = ["objection", "tower", "line"]; s.Draft[2]!.Offers = ["jinx", "tower", "line"];
-            JeungYut.Act(s, new() { Type = "augment", Player = 0, Id = s.Draft[0]!.Offers.First(x => x is not ("objection" or "jinx" or "cat" or "catlover" or "chance")) }, Fixed);
+            JeungYut.Act(s, new() { Type = "augment", Player = 0, Id = s.Draft[0]!.Offers.First(x => x is not ("objection" or "jinx" or "chance")) }, Fixed);
             JeungYut.Act(s, new() { Type = "draftTimeout" }, Fixed);
             assert(s.Draft is null && s.Phase != JeungYut.DraftPhase && s.Active == 0 && s.Players[1].Augments.Contains("tower") && s.Players[2].Augments.Contains("jinx") &&
                 s.Players.Where((_, i) => i != 2).Any(p => p.JinxUntil > 0) && s.Players.All(p => p.Drafts == 1), "시간 초과 자동 선택 오류");

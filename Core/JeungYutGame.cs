@@ -242,9 +242,6 @@ public static class JeungYut
         new("truck", "⛟", "8톤 트럭", "gold", "돌진", "판당 1회, 업은 내 묶음(2개 이상)을 골라 앞 칸에 말이 나올 때까지 직진시킵니다. 출발·도착 칸에서는 멈춥니다. 사용하면 턴이 끝납니다."),
         new("combo", "✸", "3단 합체 필살기!!!", "prism", "필살기", "판당 1회, 3개 이상 업은 내 묶음을 골라 판 위의 다른 모든 말뭉치(내 다른 말 포함)를 대기로 보냅니다. 사용하면 턴이 끝납니다."),
         new("dogs", "✱", "개들을 풀어라", "silver", "보급", "내 차례에 개 결과를 하나 얻습니다. 판당 3회, 던지기는 쓰지 않습니다."),
-        new("cat", "ฅ", "고양이", "silver", "고양이", "아무 능력이 없습니다. 냥."),
-        new("chosen", "✧", "간택", "silver", "고양이", "이 증강이 판에 있는 동안, 누구든 증강 선택지에 고양이가 나오면 고양이를 골라야 합니다."),
-        new("catlover", "♥", "애묘인", "prism", "특수 승리", "다른 플레이어 중 누구라도 고양이를 가지고 있으면 즉시 승리합니다."),
         new("excess", "⚅", "과유불급", "gold", "윷가락", "윷가락 6개로 던집니다. 앞면 0개는 모, 5개는 윷, 6개는 꽝(아무것도 못 함)입니다."),
         new("nme", "☄", "나만 아니면 돼~", "gold", "재앙", "고르는 순간 무작위 상대 한 명의 판 위 말을 모두 대기로 보냅니다."),
         new("loan", "₩", "대출", "silver", "선불", "판당 2회, 던지기 기회를 하나 얻는 대신 다음 내 차례를 한 번 건너뜁니다."),
@@ -288,7 +285,8 @@ public static class JeungYut
         new("cannibal", "☗", "카니발리즘", "silver", "공격", "내 말끼리 업지 못하는 대신, 내 말이 있는 칸에 멈추면 그 말을 대기로 보내고 한 번 더 던집니다."),
         new("recruit", "♙", "뒹학 사람좀 모아봐", "gold", "일회 집결", "내 말이 정확히 2개 완주한 상태에서 판당 딱 한 번! 창고의 말 하나를 달리고 있는 내 말에 업습니다. 사용하면 남은 이동·추가 던지기를 포기하고 즉시 턴이 끝납니다."),
     ];
-    public static JeungYutAugment AugmentOf(string id) => Augments.First(a => a.Id == id);
+    // Rooms saved before an augment was retired (고양이·간택·애묘인) still name it, so show a placeholder instead of crashing.
+    public static JeungYutAugment AugmentOf(string id) => Augments.FirstOrDefault(a => a.Id == id) ?? new(id, "?", "사라진 증강", "silver", "없음", "더 이상 쓰지 않는 증강입니다. 아무 효과가 없습니다.");
     public static readonly IReadOnlyDictionary<string, int> UsesPerGame = new Dictionary<string, int>
     {
         ["dogs"] = 3, ["loan"] = 2, ["doberman"] = 1, ["baduk"] = 1, ["hand"] = 1, ["sneak"] = 2, ["timetravel"] = 1, ["assassin"] = 2, ["loner"] = 3,
@@ -399,9 +397,6 @@ public static class JeungYut
         return Augments.Where(a => !Has(s, s.Active, a.Id) && !Exclusive.Any(set => set.Contains(a.Id) && set.Any(other => other != a.Id && Has(s, s.Active, other)))
             && !(a.Id == "score" && !s.Backdo) && !(a.Id == "marathon" && !p.Tokens.Any(t => Position(t) == Home)));
     }
-    // 간택: whoever is offered the cat while 간택 is in play has to take it.
-    private static List<string> ForcedCat(JeungYutState s, List<string> offers) =>
-        offers.Contains("cat") && s.Players.Any(p => p.Augments.Contains("chosen")) ? ["cat"] : offers;
     // Runs fn as if seat i were the active player, so augment code written for "my turn" works during the shared draft.
     private static T As<T>(JeungYutState s, int i, Func<T> fn)
     {
@@ -410,7 +405,7 @@ public static class JeungYut
     }
     private static void As(JeungYutState s, int i, Action fn) => As(s, i, () => { fn(); return 0; });
     private static List<string> DraftOffers(JeungYutState s, int i, Func<double> rng, List<string>? exclude = null) =>
-        As(s, i, () => ForcedCat(s, Sample(AvailableAugments(s).Select(a => a.Id).Where(id => exclude is null || !exclude.Contains(id)), 3, rng)));
+        As(s, i, () => Sample(AvailableAugments(s).Select(a => a.Id).Where(id => exclude is null || !exclude.Contains(id)), 3, rng));
     private static void StartDraft(JeungYutState s, int round, Func<double> rng)
     {
         s.Draft = [.. s.Players.Select((p, i) => DraftsOf(p) < round ? new JeungYutDraftEntry { Offers = DraftOffers(s, i, rng) } : null)];
@@ -478,7 +473,7 @@ public static class JeungYut
     // Every draft comes with its own reroll; an unused one does not carry over.
     private static void Draft(JeungYutState s, Func<double> rng)
     {
-        s.Players[s.Active].DraftRerolls = 1; s.Offers = ForcedCat(s, Sample(AvailableAugments(s).Select(a => a.Id), 3, rng)); s.Phase = Augment;
+        s.Players[s.Active].DraftRerolls = 1; s.Offers = Sample(AvailableAugments(s).Select(a => a.Id), 3, rng); s.Phase = Augment;
     }
     private static void BeginTurn(JeungYutState s, Func<double> rng)
     {
@@ -573,7 +568,6 @@ public static class JeungYut
         var player = s.Players[p]; var tokens = player.Tokens;
         if (tokens.All(t => t.Done)) { Win(s, p, $"말 {tokens.Count}개 모두 완주"); return; }
         if (player.WinBy is { } by) { Win(s, p, by); return; }
-        if (Has(s, p, "catlover") && s.Players.Where((_, i) => i != p).Any(q => q.Augments.Contains("cat"))) { Win(s, p, "애묘인 · 고양이를 고른 친구 발견"); return; }
         if (Has(s, p, "score") && new[] { -1, 1, 2, 3, 4, 5 }.All(player.Thrown.Contains)) { Win(s, p, "악보 완성 · 빽도부터 모까지"); return; }
         if (Has(s, p, "lonely") && Enumerable.Range(0, s.Players.Count).All(i => i == p || player.CaughtBy.Contains(i))) { Win(s, p, "나만 친구 없어 · 모두에게 잡힘"); return; }
         if (Has(s, p, "cult") && player.Coins >= 12) { Win(s, p, "마신 소환 · 의식 코인 12개"); return; }
@@ -1275,7 +1269,7 @@ public static class JeungYut
             {
                 if (s.Phase != Augment || p.DraftRerolls <= 0) throw new ArgumentException("증강 재선택을 사용할 수 없습니다.");
                 var previous = s.Offers.ToList(); p.DraftRerolls--;
-                s.Offers = ForcedCat(s, Sample(AvailableAugments(s).Where(a => !previous.Contains(a.Id)).Select(a => a.Id), 3, rng));
+                s.Offers = Sample(AvailableAugments(s).Where(a => !previous.Contains(a.Id)).Select(a => a.Id), 3, rng);
                 break;
             }
             case "roll":
