@@ -54,6 +54,7 @@ internal static class JeungYutUiChecks
         string Label(Button b) => b.Content is TextBlock t ? t.Text : b.Content as string ?? "";
         List<Button> Buttons(MainWindow w) => [.. Find<Button>((DependencyObject)w.Content)];
         void Press(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        void Tap(FrameworkElement e) => e.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
         void Click(MainWindow w, string label) => Press(Buttons(w).Single(b => Label(b) == label));
         void Screenshot(MainWindow w, string suffix)
         {
@@ -110,22 +111,37 @@ internal static class JeungYutUiChecks
                 }
                 var w = Current(); Set(w, "yutDrawn", null); Call(w, "DrawYutRoom"); Layout(w);
                 var game = Room(w).Game!; var buttons = Buttons(w);
-                var button = game.Phase == JeungYut.Augment ? buttons.First(b => b.Tag is string tag && tag.StartsWith("augment:"))
-                    : game.Phase == JeungYut.FlickPhase ? buttons.Single(b => Label(b) == "이번 알까기 넘기기")
-                    : game.Throws > 0 ? buttons.Single(b => Label(b) == "윷 던지기  ↗")
-                    : buttons.First(b => b.Tag is JeungYutMove);
-                moved |= button.Tag is JeungYutMove;
                 var revision = Room(w).Revision;
                 var other = w == host ? guest : host;
-                Press(button);
+                var moving = game.Phase is JeungYut.Roll or JeungYut.Move && game.Throws == 0;
+                Assert(Find<Grid>((DependencyObject)w.Content).Count(g => g.Tag is string tag && tag.StartsWith("tray:")) == game.Players.Sum(p => p.Tokens.Count),
+                    "이름표마다 말을 동그라미로 모두 표시");
+                Button? button = null;
+                if (moving)
+                {
+                    // No move buttons: pick a circle on my name plate, then the ✓ destination on the board.
+                    Assert(buttons.All(b => b.Tag is not JeungYutMove), "말 이동 버튼 없음");
+                    var m = JeungYut.LegalMoves(game).First();
+                    Press(buttons.Single(b => Equals(b.Tag, "result:" + m.Result))); Layout(w);
+                    Tap(Find<Grid>((DependencyObject)w.Content).Single(g => Equals(g.Tag, $"tray:{game.Active}:{m.Token}"))); Layout(w); Screenshot(w, "-pick");
+                    var mark = Find<Grid>((DependencyObject)w.Content).First(g => g.Tag is JeungYutMove x && x.Result == m.Result && x.Route == m.Route && x.To == m.To);
+                    Tap(mark); moved = true;
+                }
+                else
+                {
+                    button = game.Phase == JeungYut.Augment ? buttons.First(b => b.Tag is string tag && tag.StartsWith("augment:"))
+                        : game.Phase == JeungYut.FlickPhase ? buttons.Single(b => Label(b) == "이번 알까기 넘기기")
+                        : buttons.Single(b => Label(b) == "윷 던지기  ↗");
+                    Press(button);
+                }
                 Wait(() => Idle() && Room(host).Revision > revision && Room(guest).Revision > revision);
-                if (Label(button) == "윷 던지기  ↗")
+                if (button is not null && Label(button) == "윷 던지기  ↗")
                 {
                     if (!sawStage && Stage(w)) Screenshot(w, "-throw");
                     sawStage |= Animating(w) && Stage(w) && Buttons(w).All(b => Label(b) != "윷 던지기  ↗");
                     Wait(() => Animating(other) || Room(other).Game!.LastRoll is null); Layout(other); sawStageOther |= Stage(other);
                 }
-                if (button.Tag is JeungYutMove) sawHop |= Hopping(w);
+                if (moving) sawHop |= Hopping(w);
             }
             Wait(() => !Animating(host) && !Animating(guest) && !Hopping(host) && !Hopping(guest));
             Assert(sawStage && sawStageOther, "윷을 던지면 두 화면 모두 던지기 애니메이션을 보여 주고 그동안 버튼을 숨김");
