@@ -417,7 +417,7 @@ public partial class MainWindow
     {
         var p = game.Players[game.Active];
         // While the sticks are in the air or a flicked piece is flying, the stage replaces the controls.
-        if (yutThrow is { } toss) { AddYutThrowStage(toss.Roll, toss.Owner); return; }
+        if (yutThrow is { } toss) { AddYutThrowStage(game, toss.Roll, toss.Owner); return; }
         if (yutFlight is { } flight) { AddYutFlightResult(flight.Shot); return; }
         if (yutBounce is not null)
         {
@@ -601,12 +601,18 @@ public partial class MainWindow
         foreach (var o in options)
             AddButton($"{o.Reserve + 1}번 → {o.Target + 1}번에 업고 턴 종료", () => YutPlay(room, new() { Type = "recruit", Reserve = o.Reserve, Target = o.Target }));
     }
-    // Four sticks with the result: flat faces up count the move, a marked flat stick alone is 빽도.
+    // As many sticks as the thrower holds (등가교환 3 · 짐덩이와 복덩이 5 · 과유불급 6). 모 shows every stick round and 과유불급's 꽝 every stick flat.
+    private static (int Count, int Flat) YutSticks(JeungYutState game, JeungYutRoll roll)
+    {
+        var count = game.Players[roll.Owner].Sticks ?? 4;
+        return (count, roll.Value switch { -1 => 1, 5 => 0, 0 => count, var value => Math.Min(value, count) });
+    }
+    // The thrower's sticks with the result: flat faces up count the move, a marked flat stick alone is 빽도.
     private void AddYutThrow(JeungYutState game, JeungYutRoll roll)
     {
-        var flat = roll.Value == -1 ? 1 : roll.Value == 5 ? 0 : roll.Value;
+        var (count, flat) = YutSticks(game, roll);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < count; i++)
         {
             var stick = new Border { Width = 9, Height = 30, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 3, 0), BorderThickness = new Thickness(1),
                 BorderBrush = Theme.Paint("#B88A3E"), Background = Theme.Paint(i < flat ? "#F7F7F2" : "#5B4220") };

@@ -286,15 +286,15 @@ public partial class MainWindow
             animation.KeyFrames.Add(new EasingDoubleKeyFrame(value, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms * at)), new SineEase { EasingMode = EasingMode.EaseInOut }));
         return animation;
     }
-    // The web's throw stage: four sticks tumbling in the air, then landing with the result and its move.
-    private void AddYutThrowStage(JeungYutRoll roll, string owner)
+    // The web's throw stage: the thrower's sticks tumbling in the air, then landing with the result and its move.
+    private void AddYutThrowStage(JeungYutState game, JeungYutRoll roll, string owner)
     {
         var revealed = YutThrowRevealed;
         // Sticks on the left and the result on the right keep the stage short enough to sit under the board.
         var stage = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         var sticks = new StackPanel { Orientation = Orientation.Horizontal, Height = 74, Margin = new Thickness(0, 0, 14, 0) };
-        var flat = roll.Value == -1 ? 1 : roll.Value == 5 ? 0 : roll.Value;
-        for (var i = 0; i < 4; i++)
+        var (count, flat) = YutSticks(game, roll);
+        for (var i = 0; i < count; i++)
         {
             var face = !revealed || i < flat;
             var stick = new Border

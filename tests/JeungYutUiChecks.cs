@@ -251,6 +251,20 @@ internal static class JeungYutUiChecks
             Assert(store.Rooms().Count == 0, "방장 삭제 시 두 화면 모두 목록 복귀");
             Click(host, "규칙 · 증강 도감"); Layout(host);
             Assert(Equals(Get(host, "panel"), "jeungyut-guide") && JeungYut.Augments.All(a => Find<TextBlock>((DependencyObject)host.Content).Any(t => t.Text.EndsWith(a.Name))), "증강 도감에 76종 표시");
+            // 짐덩이와 복덩이 throws five sticks, 등가교환 three and 과유불급 six: the result row and the throw stage draw the thrower's sticks.
+            var sticksGame = JeungYut.Create(["a", "b"], true, () => 0); var dialog = (StackPanel)Get(host, "DialogContent")!;
+            foreach (var (sticks, value, flat) in new[] { (5, 5, 0), (5, 3, 3), (3, 2, 2), (6, 0, 6) })
+            {
+                sticksGame.Players[0].Sticks = sticks; var roll = new JeungYutRoll { Owner = 0, Value = value };
+                dialog.Children.Clear();
+                typeof(MainWindow).GetMethod("AddYutThrow", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(host, [sticksGame, roll]);
+                var row = (StackPanel)((Border)dialog.Children[0]).Child; var drawn = row.Children.OfType<Border>().ToList();
+                Assert(drawn.Count == sticks && drawn.Count(b => ((SolidColorBrush)b.Background).Color == (Color)ColorConverter.ConvertFromString("#F7F7F2")) == flat,
+                    $"윷가락 {sticks}개로 던진 결과({JeungYut.Label(value)})는 윷가락 {sticks}개, 평평한 면 {flat}개로 표시");
+                dialog.Children.Clear();
+                typeof(MainWindow).GetMethod("AddYutThrowStage", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(host, [sticksGame, roll, "a"]);
+                Assert(((StackPanel)((StackPanel)((Border)dialog.Children[0]).Child).Children[0]).Children.Count == sticks, $"윷가락 {sticks}개면 던지는 연출도 {sticks}개");
+            }
             Set(host, "rankingGame", Enum.Parse(typeof(MainWindow).GetNestedType("RankingGame", BindingFlags.NonPublic)!, "JeungYut"));
             Call(host, "ShowRankings");
             Wait(() => Find<TextBlock>((DependencyObject)host.Content).Any(t => t.Text.StartsWith("내 순위  1위")));
