@@ -11,6 +11,16 @@ test('윷 결과별로 윷가락의 평면 수와 빽도 표시가 일치한다'
     assert.equal(faces.filter(face=>face.includes('marked')).length,value===-1?1:0);
   }
 });
+test('짐덩이와 복덩이·등가교환·과유불급: 던진 사람의 윷가락 수만큼 그린다',()=>{
+  for(const [sticks,value,flat] of [[5,5,0],[5,3,3],[3,2,2],[6,0,6],[6,4,4]]){
+    const faces=throwFaces(value,sticks);
+    assert.equal(faces.length,sticks);
+    assert.equal(faces.filter(face=>face.startsWith('flat')).length,flat);
+  }
+  const s=createGame(['A','B'],true,()=>0);s.players[0].augments=['bundle'];s.players[0].sticks=5;
+  act(s,{type:'roll'},()=>0);assert.equal(s.lastRoll.value,5);
+  assert.equal(throwFaces(s.lastRoll.value,s.players[s.lastRoll.owner].sticks).length,5);
+});
 test('빽도로 바로 차례가 넘어가도 던진 사람과 결과가 남는다',()=>{
   const s=createGame(['A','B'],true,()=>0);
   act(s,{type:'roll'},()=>1.1/16);

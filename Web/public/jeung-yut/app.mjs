@@ -21,20 +21,20 @@ function stopThrow(){
   clearTimeout(throwRevealTimer);clearTimeout(throwEndTimer);throwAnimation=null;
   $('throw-stage').hidden=true;$('throw-stage').className='throw-stage';$('action-content').hidden=false;
 }
-function startThrow(name){
+function startThrow(name,sticks){
   stopThrow();throwAnimation={name,started:performance.now(),event:null,before:renderedState};
   const stage=$('throw-stage');stage.hidden=false;stage.className='throw-stage is-rolling';
-  stage.innerHTML=`<p class="throw-owner">${esc(name)} · 윷 던지기</p><div class="toss-sticks" aria-hidden="true">${throwFaces(3).map((face,i)=>`<i class="toss-stick ${face}" style="--i:${i}"></i>`).join('')}</div><div class="throw-outcome"><strong>윷이 구르는 중…</strong><span>어떤 수가 나올까요?</span></div>`;
+  stage.innerHTML=`<p class="throw-owner">${esc(name)} · 윷 던지기</p><div class="toss-sticks" aria-hidden="true">${throwFaces(3,sticks).map((face,i)=>`<i class="toss-stick ${face}" style="--i:${i}"></i>`).join('')}</div><div class="throw-outcome"><strong>윷이 구르는 중…</strong><span>어떤 수가 나올까요?</span></div>`;
 }
 function showThrow(event){
   const name=state.players[event.owner].name;
-  if(!throwAnimation||throwAnimation.event)startThrow(name);
+  if(!throwAnimation||throwAnimation.event)startThrow(name,state.players[event.owner].sticks);
   throwAnimation.event=event;const current=throwAnimation;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   throwRevealTimer=setTimeout(()=>{
     if(throwAnimation!==current)return;
     const stage=$('throw-stage');stage.className='throw-stage is-revealed';
-    stage.innerHTML=`<p class="throw-owner">${esc(name)} · ${event.reroll?'다시 던진 결과':'던진 결과'}</p><div class="toss-sticks" aria-hidden="true">${throwFaces(event.value).map((face,i)=>`<i class="toss-stick ${face}" style="--i:${i}"></i>`).join('')}</div><div class="throw-outcome"><strong>${label(event.value)}!</strong><span>${event.value<0?'뒤로 1칸':event.value+'칸 이동'}${event.extra?` · ${event.extra}번 더 던져요!`:''}</span></div>`;
+    stage.innerHTML=`<p class="throw-owner">${esc(name)} · ${event.reroll?'다시 던진 결과':'던진 결과'}</p><div class="toss-sticks" aria-hidden="true">${throwFaces(event.value,state.players[event.owner].sticks).map((face,i)=>`<i class="toss-stick ${face}" style="--i:${i}"></i>`).join('')}</div><div class="throw-outcome"><strong>${label(event.value)}!</strong><span>${event.value<0?'뒤로 1칸':event.value+'칸 이동'}${event.extra?` · ${event.extra}번 더 던져요!`:''}</span></div>`;
     $('phase-badge').textContent=`${label(event.value)} · 결과`;
     throwEndTimer=setTimeout(()=>{if(throwAnimation!==current)return;stopThrow();render();},event.value===-1?1000:reduced?800:1150);
   },Math.max(0,(reduced?80:760)-(performance.now()-current.started)));
@@ -279,7 +279,7 @@ async function send(action,fromBot=false){
   if(busy||(!fromBot&&!canPlay()&&!(state.phase==='draft'&&draftSeat()!==null)&&!(siteRoomId&&['siteReady','siteJoin'].includes(action.type))&&!(action.type==='startRoom'&&online?.player===0&&!online.ready)))return;
   busy=true;clearTimeout(botTimer);
   const throwing=['roll','reroll'].includes(action.type);
-  if(throwing){startThrow(state.players[state.active].name);render();}
+  if(throwing){startThrow(state.players[state.active].name,state.players[state.active].sticks);render();}
   try{
     if(siteRoomId){
       const input=action.type==='siteReady'?{action:'ready',ready:!siteRoom.players[online.player].ready}:action.type==='siteJoin'?{action:'join'}:{action:'yut',move:action,gameRevision:state.revision,match:siteRoom.match,seatEpoch:siteRoom.seatEpoch};
