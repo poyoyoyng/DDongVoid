@@ -363,7 +363,10 @@ public partial class MainWindow
             layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             layout.ColumnDefinitions.Add(new ColumnDefinition());
             var board = YutBoard(room, game, myTurn);
-            layout.Children.Add(board);
+            // Everyone's pieces as colored circles right under the board, where they are easy to press.
+            var trays = new WrapPanel { Width = YutBoardSide, Margin = new Thickness(0, 5, 0, 0) };
+            foreach (var seat in JeungYut.TurnOrder(room.Players.Count)) trays.Children.Add(YutTray(room, seat, game.Players[seat]));
+            layout.Children.Add(new StackPanel { Children = { board, trays } });
             var side = new StackPanel { Margin = new Thickness(6, 0, 0, 0) };
             // Name plates follow the turn order, so the list reads as who plays next.
             foreach (var seat in JeungYut.TurnOrder(room.Players.Count)) side.Children.Add(YutPlate(room, seat));
@@ -497,7 +500,7 @@ public partial class MainWindow
                 YutHint("“성어말?” 이동 확정 후 15%씩 +1·−1칸 더듬어요. 표시는 예정 목적지예요.", "#F4C59D");
             // Moves are made on the board: pick a piece (a circle on my name plate or a piece on the board), then its ✓ destination.
             var reachable = yutSelectedToken is int pick && JeungYut.LegalMoves(game).Any(m => m.Result == selected.Id && YutMovesPiece(p.Tokens, m, pick));
-            YutHint(yutSelectedToken is not int chosen ? "움직일 말을 고르세요 · 이름표의 내 말 동그라미(대기 말은 새로 출발)나 말판의 내 말을 누른 뒤, 말판의 ✓ 목적지를 누르면 이동해요."
+            YutHint(yutSelectedToken is not int chosen ? "움직일 말을 고르세요 · 말판 아래 내 색깔 동그라미(대기 말은 새로 출발)나 말판의 내 말을 누른 뒤, 말판의 ✓ 목적지를 누르면 이동해요."
                 : reachable ? $"{chosen + 1}번 말 선택 · 말판에 표시된 ✓ 목적지를 누르면 이동해요. 다른 말을 누르면 바꿀 수 있어요."
                 : $"{chosen + 1}번 말은 이 결과로 움직일 수 없어요. 다른 말이나 결과를 고르세요.");
         }
@@ -691,7 +694,6 @@ public partial class MainWindow
             detail = $"{player.Turn}번째 턴 · 완주 {done}/{count} · 창고 {home} · 판 {count - done - home}" + (player.Boost > 0 ? $" · 추격 +{player.Boost}" : "");
         }
         body.Children.Add(new TextBlock { Text = detail, FontSize = 10, Foreground = Theme.Paint(seatInfo is null ? "#6F8579" : "#C9D6CF"), TextWrapping = TextWrapping.Wrap });
-        if (player is not null) body.Children.Add(YutTray(room, seat, player));
         if (player is not null && YutPlayerNotes(player, current) is { Length: > 0 } notes)
             body.Children.Add(new TextBlock { Text = notes, FontSize = 9.5, Foreground = Theme.Paint("#D5B2FF"), TextWrapping = TextWrapping.Wrap });
         if (player is { Augments.Count: > 0 })
@@ -716,19 +718,19 @@ public partial class MainWindow
             BorderBrush = current || winner ? Theme.Paint(YutInk[seat]) : Theme.Paint("#2B3C32"),
         };
     }
-    // Every piece of a player as a circle, like the web's player cards: filled while waiting, hollow on the board, ✓ when finished.
+    // Every piece of a player as a circle in their color, like the web's player cards: filled while waiting, hollow on the board, ✓ when finished.
     // On my turn I pick the piece to move here — a waiting one starts fresh, one on the board brings its stack — then its ✓ on the board.
-    private WrapPanel YutTray(JeungYutRoom room, int seat, JeungYutPlayer player)
+    private StackPanel YutTray(JeungYutRoom room, int seat, JeungYutPlayer player)
     {
         var game = room.Game!;
         var pickable = room.Status == JeungYutStatus.Playing && game.Active == seat && room.Players[seat].Id == userId && game.Phase is JeungYut.Roll or JeungYut.Move;
         var pickedAt = pickable && yutSelectedToken is int pick ? player.Tokens.FirstOrDefault(t => t.Id == pick) : null;
-        var tray = new WrapPanel { Margin = new Thickness(0, 3, 0, 1) };
+        var tray = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 10, 4) };
         foreach (var t in player.Tokens)
         {
             var at = JeungYut.Position(t); var home = at == JeungYut.Home;
             var picked = pickedAt is not null && (pickedAt == t || !home && JeungYut.Position(pickedAt) == at);
-            var dot = new Grid { Width = 22, Height = 22, Margin = new Thickness(0, 0, 3, 0), Tag = $"tray:{seat}:{t.Id}",
+            var dot = new Grid { Width = 20, Height = 20, Margin = new Thickness(0, 0, 2, 0), Tag = $"tray:{seat}:{t.Id}",
                 ToolTip = $"{t.Id + 1}번 말 · {(t.Done ? "완주" : home ? "대기 · 새로 출발" : "말판 · " + JeungYut.SquareLabel(at))}" };
             dot.Children.Add(new Ellipse { Fill = Theme.Paint(home ? YutPieceFill[seat] : t.Done ? "#22302A" : "#0F1A16"),
                 Stroke = picked ? new SolidColorBrush(Color.FromRgb(255, 236, 140)) : Theme.Paint(YutPieceFill[seat]), StrokeThickness = picked ? 3 : 2 });

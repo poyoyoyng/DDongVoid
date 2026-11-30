@@ -115,7 +115,7 @@ internal static class JeungYutUiChecks
                 var other = w == host ? guest : host;
                 var moving = game.Phase is JeungYut.Roll or JeungYut.Move && game.Throws == 0;
                 Assert(Find<Grid>((DependencyObject)w.Content).Count(g => g.Tag is string tag && tag.StartsWith("tray:")) == game.Players.Sum(p => p.Tokens.Count),
-                    "이름표마다 말을 동그라미로 모두 표시");
+                    "말판 아래에 모든 말을 색깔별 동그라미로 표시");
                 Button? button = null;
                 if (moving)
                 {
