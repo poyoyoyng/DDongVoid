@@ -70,7 +70,7 @@ test('the first player\'s 3·6·9th turn opens one draft everyone picks at once,
         const entry=s.draft[i];assert.equal(entry.offers.length,3);assert.equal(entry.rerolls,1);
         const old=[...entry.offers];act(s,{type:'draftReroll',player:i},fixed);assert.ok(s.draft[i].offers.every(x=>!old.includes(x)));
         assert.throws(()=>act(s,{type:'draftReroll',player:i},fixed));assert.throws(()=>act(s,{type:'roll'},fixed),/증강/);
-        const id=s.draft[i].offers.find(x=>!['choice','objection','catlover','cat','chance'].includes(x))??s.draft[i].offers[0];act(s,{type:'augment',id,player:i},fixed);
+        const id=s.draft[i].offers.find(x=>!['choice','objection','chance'].includes(x))??s.draft[i].offers[0];act(s,{type:'augment',id,player:i},fixed);
         if(i===1&&s.winner===null){assert.equal(s.phase,'draft');assert.throws(()=>act(s,{type:'augment',id,player:1},fixed),/이미/);}
       }
       if(s.winner!==null)break;
@@ -193,7 +193,7 @@ test('banchan mo grants exactly two additional rolls, including a reroll and a c
   const reroll=fresh();pick(reroll,'banchan');reroll.players[0].augments.push('reroll');pending(reroll,2);act(reroll,{type:'reroll',result:1},()=>0);assert.equal(reroll.throws,2);assert.equal(reroll.pending[0].value,5);
 });
 test('mutually exclusive throw replacements are filtered from drafting and draft rerolls',()=>{
-  assert.equal(AUGMENTS.length,79);
+  assert.equal(AUGMENTS.length,76);
   for(const [owned,excluded] of [['banchan','choice'],['choice','banchan']]){
     const s=createGame(['A','B'],true,()=>0);pick(s,owned);s.players[0].turn=5;s.active=1;act(s,{type:'roll'},()=>1.1/16);
     assert.equal(s.phase,'draft');assert.ok(!s.draft[0].offers.includes(excluded));act(s,{type:'draftReroll',player:0},()=>.9);assert.ok(!s.draft[0].offers.includes(excluded));
@@ -483,12 +483,6 @@ const lane=n=>Array.from({length:n},(_,i)=>'o'+(i+1));
 const rollWith=(id,draw)=>{const t=fresh();pick(t,id);t.phase='roll';t.throws=1;t.pending=[];act(t,{type:'roll'},typeof draw==='function'?draw:()=>draw);return t;};
 // Ends the other player's turn so player 0's next turn starts (start-of-turn effects run then).
 const nextTurnOf0=s=>{s.active=1;s.phase='flick';act(s,{type:'flickTimeout'},fixed);};
-test('고양이·간택·애묘인: 고양이를 고른 사람이 생기면 애묘인이 이기고, 간택이 있으면 고양이를 꼭 골라야 한다',()=>{
-  const s=createGame(['A','B','C'],true,()=>0);s.active=1;pick(s,'catlover');s.active=0;pick(s,'cat');assert.equal(s.winner,1);
-  const forced=fresh();forced.active=1;pick(forced,'chosen');forced.active=0;let seen=false;
-  for(let k=0;k<100&&!seen;k++){forced.phase='augment';forced.offers=['tower'];forced.players[0].draftRerolls=1;act(forced,{type:'draftReroll'},()=>k/100);if(forced.offers.includes('cat')){assert.deepEqual(forced.offers,['cat']);seen=true;}}
-  assert.ok(seen);
-});
 test('과유불급·모 아니면 도·이도류: 윷가락과 결과 분포가 바뀐다',()=>{
   assert.equal(rollWith('excess',63.1/64).lastRoll.value,0);assert.equal(rollWith('excess',31.1/64).lastRoll.value,4);assert.equal(rollWith('excess',0).lastRoll.value,5);
   assert.equal(rollWith('moordo',.1).lastRoll.value,5);assert.equal(rollWith('moordo',.5).lastRoll.value,1);
@@ -588,7 +582,7 @@ test('역모·자진모리 장단·어부지리·선봉장·역전 찬스·이�
 test('증강 선택 시간 초과: 안 고른 사람은 맨 앞 증강(이의있음! 제외)이 자동으로 골라지고 게임이 이어진다',()=>{
   const s=createGame(['A','B','C'],true,()=>0);s.players[0].turn=2;s.active=2;act(s,{type:'roll'},()=>1.1/16);assert.equal(s.phase,'draft');
   s.draft[1].offers=['objection','tower','line'];s.draft[2].offers=['jinx','tower','line'];
-  act(s,{type:'augment',id:s.draft[0].offers.find(x=>!['objection','jinx','cat','catlover','chance'].includes(x)),player:0},fixed);
+  act(s,{type:'augment',id:s.draft[0].offers.find(x=>!['objection','jinx','chance'].includes(x)),player:0},fixed);
   act(s,{type:'draftTimeout'},fixed);
   assert.equal(s.draft,null);assert.notEqual(s.phase,'draft');assert.equal(s.active,0);
   assert.ok(s.players[1].augments.includes('tower'));assert.ok(s.players[2].augments.includes('jinx'));

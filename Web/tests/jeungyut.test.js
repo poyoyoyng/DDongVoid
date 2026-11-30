@@ -131,7 +131,7 @@ test('증윷 동시 증강 선택: 각자 자기 자리로만 고르고, 차례�
   }
   assert.equal(room.yut.phase, 'draft');
   const active = room.yut.active, other = (active + 1) % 3;
-  const id = room.yut.draft[other].offers.find(x => !['objection', 'jinx', 'cat', 'catlover', 'chance'].includes(x));
+  const id = room.yut.draft[other].offers.find(x => !['objection', 'jinx', 'chance'].includes(x));
   // Claiming another seat is ignored: the pick lands on the sender's own seat.
   play(other, { action: 'yut', move: { type: 'augment', id, player: active }, gameRevision: -1 });
   assert.equal(room.yut.draft[other].done, true);
@@ -147,7 +147,7 @@ test('증윷 증강 선택 제한 시간: 시작할 때 시간이 정해지고, 
   assert.equal(room.deadline, 1000 + 90_000 + 2000);
   assert.throws(() => play(0, { action: 'yut', move: { type: 'draftTimeout' } }), /자동 선택/);
   const seat = room.yut.draft.findIndex(entry => entry && !entry.done);
-  const id = room.yut.draft[seat].offers.find(x => !['objection', 'jinx', 'cat', 'catlover', 'chance'].includes(x));
+  const id = room.yut.draft[seat].offers.find(x => !['objection', 'jinx', 'chance'].includes(x));
   play(seat, { action: 'yut', move: { type: 'augment', id } });
   assert.equal(room.deadline, 1000 + 90_000 + 2000);
   assert.equal(expireRoom(room, 92_999, roll), false);

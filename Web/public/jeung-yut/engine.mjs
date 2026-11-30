@@ -34,9 +34,6 @@ export const AUGMENTS = [
   { id:'truck', icon:'⛟', name:'8톤 트럭', tier:'gold', kind:'돌진', desc:'판당 1회, 업은 내 묶음(2개 이상)을 골라 앞 칸에 말이 나올 때까지 직진시킵니다. 출발·도착 칸에서는 멈춥니다. 사용하면 턴이 끝납니다.' },
   { id:'combo', icon:'✸', name:'3단 합체 필살기!!!', tier:'prism', kind:'필살기', desc:'판당 1회, 3개 이상 업은 내 묶음을 골라 판 위의 다른 모든 말뭉치(내 다른 말 포함)를 대기로 보냅니다. 사용하면 턴이 끝납니다.' },
   { id:'dogs', icon:'✱', name:'개들을 풀어라', tier:'silver', kind:'보급', desc:'내 차례에 개 결과를 하나 얻습니다. 판당 3회, 던지기는 쓰지 않습니다.' },
-  { id:'cat', icon:'ฅ', name:'고양이', tier:'silver', kind:'고양이', desc:'아무 능력이 없습니다. 냥.' },
-  { id:'chosen', icon:'✧', name:'간택', tier:'silver', kind:'고양이', desc:'이 증강이 판에 있는 동안, 누구든 증강 선택지에 고양이가 나오면 고양이를 골라야 합니다.' },
-  { id:'catlover', icon:'♥', name:'애묘인', tier:'prism', kind:'특수 승리', desc:'다른 플레이어 중 누구라도 고양이를 가지고 있으면 즉시 승리합니다.' },
   { id:'excess', icon:'⚅', name:'과유불급', tier:'gold', kind:'윷가락', desc:'윷가락 6개로 던집니다. 앞면 0개는 모, 5개는 윷, 6개는 꽝(아무것도 못 함)입니다.' },
   { id:'nme', icon:'☄', name:'나만 아니면 돼~', tier:'gold', kind:'재앙', desc:'고르는 순간 무작위 상대 한 명의 판 위 말을 모두 대기로 보냅니다.' },
   { id:'loan', icon:'₩', name:'대출', tier:'silver', kind:'선불', desc:'판당 2회, 던지기 기회를 하나 얻는 대신 다음 내 차례를 한 번 건너뜁니다.' },
@@ -80,6 +77,8 @@ export const AUGMENTS = [
   { id:'cannibal', icon:'☗', name:'카니발리즘', tier:'silver', kind:'공격', desc:'내 말끼리 업지 못하는 대신, 내 말이 있는 칸에 멈추면 그 말을 대기로 보내고 한 번 더 던집니다.' },
   { id:'recruit', icon:'♙', name:'뒹학 사람좀 모아봐', tier:'gold', kind:'일회 집결', desc:'내 말이 정확히 2개 완주한 상태에서 판당 딱 한 번! 창고의 말 하나를 달리고 있는 내 말에 업습니다. 사용하면 남은 이동·추가 던지기를 포기하고 즉시 턴이 끝납니다.' },
 ];
+// Rooms saved before an augment was retired (고양이·간택·애묘인) still name it, so show a placeholder instead of crashing.
+export const augmentOf=id=>AUGMENTS.find(a=>a.id===id)??{id,icon:'?',name:'사라진 증강',tier:'silver',kind:'없음',desc:'더 이상 쓰지 않는 증강입니다. 아무 효과가 없습니다.'};
 export const MILESTONES = [3,6,9];
 export const FLICK_SECONDS = 3;
 // A shared draft waits this long; then everyone still choosing gets their first offer. Online the room adds a short grace for slow connections.
@@ -139,13 +138,10 @@ function availableAugments(s) {
   return AUGMENTS.filter(a=>!has(s,s.active,a.id)&&!exclusive.some(set=>set.includes(a.id)&&set.some(other=>other!==a.id&&has(s,s.active,other)))
     &&!(a.id==='score'&&!s.backdo)&&!(a.id==='marathon'&&!p.tokens.some(t=>position(t)==='home')));
 }
-// 간택: whoever is offered the cat while 간택 is in play has to take it.
-function forceCat(s) {s.offers=forcedCat(s,s.offers);}
-const forcedCat=(s,offers)=>offers.includes('cat')&&s.players.some(p=>p.augments.includes('chosen'))?['cat']:offers;
 // Runs fn as if seat i were the active player, so augment code written for "my turn" works during the shared draft.
 function as(s,i,fn) {const previous=s.active;s.active=i;try{return fn();}finally{s.active=previous;}}
 const draftsOf=p=>p.drafts??p.augments.length;
-function draftOffers(s,i,rng,exclude=[]) {return as(s,i,()=>forcedCat(s,sample(availableAugments(s).map(a=>a.id).filter(id=>!exclude.includes(id)),3,rng)));}
+function draftOffers(s,i,rng,exclude=[]) {return as(s,i,()=>sample(availableAugments(s).map(a=>a.id).filter(id=>!exclude.includes(id)),3,rng));}
 function startDraft(s,round,rng) {
   s.draft=s.players.map((p,i)=>draftsOf(p)<round?{offers:draftOffers(s,i,rng),rerolls:1,done:false,stage:null}:null);
   s.phase='draft';note(s,`${round}번째 증강 선택! 모두 동시에 고릅니다.`);
@@ -160,7 +156,7 @@ function draftAct(s,action,rng) {
       as(s,i,()=>{
         if(!entry.stage) {
           const id=entry.offers.find(x=>x!=='objection')??entry.offers[0];
-          p.drafts=draftsOf(p)+1;gainAugment(s,id,rng);note(s,`${p.name} · 시간 초과! ${AUGMENTS.find(a=>a.id===id).name} 자동 선택`);
+          p.drafts=draftsOf(p)+1;gainAugment(s,id,rng);note(s,`${p.name} · 시간 초과! ${augmentOf(id).name} 자동 선택`);
           if(id==='jinx')entry.stage='jinx';
         }
         if(entry.stage==='jinx'){applyJinx(s,s.players.length>2?jinxTarget(s):1-i);entry.stage=null;}
@@ -184,7 +180,7 @@ function draftAct(s,action,rng) {
     }else if(action.type==='augment') {
       if(entry.stage||!entry.offers.includes(action.id))throw Error('선택할 수 없는 증강입니다.');
       if(action.id==='objection'){note(s,`${p.name} · 이의있음! 증강을 다시 고릅니다.`);entry.offers=draftOffers(s,i,rng);entry.rerolls=1;return;}
-      p.drafts=draftsOf(p)+1;gainAugment(s,action.id,rng);note(s,`${p.name}의 증강: ${AUGMENTS.find(a=>a.id===action.id).name}`);
+      p.drafts=draftsOf(p)+1;gainAugment(s,action.id,rng);note(s,`${p.name}의 증강: ${augmentOf(action.id).name}`);
       if(action.id==='jinx'&&s.players.length>2)entry.stage='jinx';
       else {if(action.id==='jinx')applyJinx(s,1-i);entry.done=true;}
     }else throw Error('모두 증강을 고르는 중입니다. 고른 뒤 이어서 진행합니다.');
@@ -194,7 +190,7 @@ function draftAct(s,action,rng) {
   s.revision++;return s;
 }
 // Every draft comes with its own reroll; an unused one does not carry over.
-function draft(s,rng) {s.players[s.active].draftRerolls=1;s.offers=sample(availableAugments(s).map(a=>a.id),3,rng);forceCat(s);s.phase='augment';}
+function draft(s,rng) {s.players[s.active].draftRerolls=1;s.offers=sample(availableAugments(s).map(a=>a.id),3,rng);s.phase='augment';}
 function beginTurn(s,rng) {
   for(let guard=0;(s.players[s.active].skip??0)>0&&guard<12;guard++){const q=s.players[s.active];q.skip--;note(s,`${q.name} · 차례를 건너뜁니다.`);s.active=nextSeat(s,s.active);s.round++;}
   const p=s.players[s.active];p.turn++;p.rerolled=false;p.strideUsed=false;p.finishUsed=false;p.turnValues=[];s.throws=1;s.pending=[];s.flick=null;
@@ -244,7 +240,6 @@ export function checkWin(s,p) {
   if(tokens.every(t=>t.done)) return win(s,p,`말 ${tokens.length}개 모두 완주`);
   const player=s.players[p];
   if(player.winBy)return win(s,p,player.winBy);
-  if(has(s,p,'catlover')&&s.players.some((q,i)=>i!==p&&q.augments.includes('cat')))return win(s,p,'애묘인 · 고양이를 고른 친구 발견');
   if(has(s,p,'score')&&[-1,1,2,3,4,5].every(v=>player.thrown?.includes(v)))return win(s,p,'악보 완성 · 빽도부터 모까지');
   if(has(s,p,'lonely')&&s.players.every((q,i)=>i===p||player.caughtBy?.includes(i)))return win(s,p,'나만 친구 없어 · 모두에게 잡힘');
   if(has(s,p,'cult')&&(player.coins??0)>=12)return win(s,p,'마신 소환 · 의식 코인 12개');
@@ -412,7 +407,7 @@ function startAugment(s,id,rng) {
   if(id==='chance') {
     const extra=sample(availableAugments(s).map(a=>a.id).filter(x=>!['jinx','objection','chance'].includes(x)),4,rng);
     for(const more of extra)gainAugment(s,more,rng);
-    note(s,`${p.name}의 역전 찬스! ${extra.map(x=>AUGMENTS.find(a=>a.id===x).name).join(' · ')}`);
+    note(s,`${p.name}의 역전 찬스! ${extra.map(x=>augmentOf(x).name).join(' · ')}`);
   }
   if(id==='piggy') {
     const reserves=p.tokens.filter(t=>position(t)==='home');
@@ -669,7 +664,7 @@ export function act(s,action,rng=Math.random) {
       if(action.id==='objection'){note(s,`${p.name} · 이의있음! 증강을 다시 고릅니다.`);draft(s,rng);break;}
       p.drafts=(p.drafts??p.augments.length)+1;
       gainAugment(s,action.id,rng);
-      note(s,`${p.name}의 증강: ${AUGMENTS.find(a=>a.id===action.id).name}`);
+      note(s,`${p.name}의 증강: ${augmentOf(action.id).name}`);
       checkAll(s);if(s.winner!==null)break;
       if(action.id==='jinx'&&s.players.length>2){s.phase='jinx';break;}
       if(action.id==='jinx')applyJinx(s,1-s.active);
@@ -711,7 +706,7 @@ export function act(s,action,rng=Math.random) {
     }
     case 'draftReroll':
       if(s.phase!=='augment'||p.draftRerolls<=0)throw Error('증강 재선택을 사용할 수 없습니다.');
-      {const previous=[...s.offers];p.draftRerolls--;s.offers=sample(availableAugments(s).filter(a=>!previous.includes(a.id)).map(a=>a.id),3,rng);forceCat(s);}break;
+      {const previous=[...s.offers];p.draftRerolls--;s.offers=sample(availableAugments(s).filter(a=>!previous.includes(a.id)).map(a=>a.id),3,rng);}break;
     case 'roll': {
       if(!['roll','move'].includes(s.phase)||s.throws<=0)throw Error('던질 수 없는 차례입니다.');
       let value;

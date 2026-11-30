@@ -1,4 +1,4 @@
-import {AUGMENTS,MILESTONES,NODES,LINES,createGame,act,legalMoves,position,has,label,botAction,dopamineTurnsLeft,dopamineDebuffTurnsLeft,flickFromPull,FLICK_SECONDS,DRAFT_SECONDS,DRAFT_GRACE_MS,FLICK_MAX_PULL,FLICK_MAX_TRAVEL,FLICK_MIN_PULL,recruitOptions,trapOptions,copyOption,swapReady,swapTargets,quakeReady,skillActions,squareLabel,firstCall} from './engine.mjs';
+import {AUGMENTS,augmentOf,MILESTONES,NODES,LINES,createGame,act,legalMoves,position,has,label,botAction,dopamineTurnsLeft,dopamineDebuffTurnsLeft,flickFromPull,FLICK_SECONDS,DRAFT_SECONDS,DRAFT_GRACE_MS,FLICK_MAX_PULL,FLICK_MAX_TRAVEL,FLICK_MIN_PULL,recruitOptions,trapOptions,copyOption,swapReady,swapTargets,quakeReady,skillActions,squareLabel,firstCall} from './engine.mjs';
 import {throwFaces} from './throw-view.mjs';
 import {createChat} from '../chat.js';
 const $=id=>document.getElementById(id);
@@ -39,7 +39,7 @@ function showThrow(event){
     throwEndTimer=setTimeout(()=>{if(throwAnimation!==current)return;stopThrow();render();},event.value===-1?1000:reduced?800:1150);
   },Math.max(0,(reduced?80:760)-(performance.now()-current.started)));
 }
-function aug(id){return AUGMENTS.find(a=>a.id===id);}
+function aug(id){return augmentOf(id);}
 function augmentStatus(p,id){
   if(id==='dopamine'){const buff=dopamineTurnsLeft(p),debuff=dopamineDebuffTurnsLeft(p);return buff>0?`+1칸 ${buff}턴 · 이후 −1칸 ${debuff}턴`:debuff>0?`−1칸 · ${debuff}턴 남음`:'후유증 종료 · 정상 이동';}
   if(id==='aunt')return `잡힘 면역 ${p.immunity??0}/3회`;
