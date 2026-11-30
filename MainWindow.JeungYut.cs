@@ -34,6 +34,7 @@ public partial class MainWindow
     private (string Key, double EndsAt, bool Sent)? yutFlickClock;
     private DateTimeOffset? yutExpireAsked;
     private readonly List<(string Text, string Color)> yutHints = [];
+    private System.Windows.Controls.Primitives.Popup? yutAugmentInfo;
     private const double YutBoardSide = 236;
     private static readonly string[] YutPieceFill = ["#3B82F6", "#E5484D", "#8B5CF6", "#D99A00"];
     private static readonly string[] YutInk = ["#99CFFF", "#F4B69D", "#D5B2FF", "#FFE29A"];
@@ -100,6 +101,7 @@ public partial class MainWindow
         yutTimer.Stop(); yutCountdown.Stop(); yutSyncCancellation?.Cancel(); yutStateVersion++;
         yutRoomId = null; yutRoom = null; yutDrawn = null; yutSyncStatus = null; yutResignArmed = null;
         yutSelectedResult = null; yutSelectedToken = null; yutClockText = null; yutFlickClock = null; yutExpireAsked = null;
+        if (yutAugmentInfo is not null) { yutAugmentInfo.IsOpen = false; yutAugmentInfo = null; }
         StopYutAnimations(); yutAnimationScope = null;
     }
     private void ShowYutLobby()
@@ -655,18 +657,44 @@ public partial class MainWindow
         "chalice" => p.ChaliceTurn == p.Turn ? "이번 차례에 마심 · 모 조심!" : "차례마다 1회",
         _ => "",
     };
-    // Effects that last a while: skipped turns, a domain, a jinx and the 김첨지 deadline.
-    private static string YutPlayerNotes(JeungYutPlayer p, bool active)
+    // An augment as its icon alone; pressing it opens a small window with the name, the description and how it stands now.
+    private Button YutAugmentIcon(JeungYutPlayer player, string id)
     {
-        var notes = new List<string>();
-        if (p.Shields > 0) notes.Add($"호신부 {p.Shields}회");
-        if (p.Skip > 0) notes.Add($"⏸ 차례 {p.Skip}번 쉼");
-        if (p.Domain is { } d) notes.Add($"⬚ 영역 전개 {d.Token + 1}번 말 · {d.Until}번째 턴 시작까지");
-        if (p.JinxUntil > p.Turn || (p.JinxUntil == p.Turn && p.Turn > 0 && active)) notes.Add($"☁ 징크스 · {p.JinxUntil}번째 턴까지 윷·모→걸");
-        if (p.Augments.Contains("kim") && p.KimToken is int kim && p.KimDoneTurn is null && p.Turn <= p.KimUntil) notes.Add($"☂ 김첨지 {kim + 1}번 말 · {p.KimUntil}번째 턴까지");
-        return string.Join(" · ", notes);
+        var a = JeungYut.AugmentOf(id);
+        var icon = new Border
+        {
+            Width = 26, Height = 26, CornerRadius = new CornerRadius(6), Background = Theme.Paint("#22302A"), BorderBrush = YutTierBrush(a.Tier), BorderThickness = new Thickness(1),
+            Child = new TextBlock { Text = a.Icon, FontSize = 14, Foreground = YutTierBrush(a.Tier), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+        };
+        var button = new Button
+        {
+            Content = icon, Margin = new Thickness(0, 0, 3, 3), Cursor = Cursors.Hand, Tag = "aug-info:" + id, ToolTip = a.Name,
+            Template = new ControlTemplate(typeof(Button)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) },
+        };
+        System.Windows.Automation.AutomationProperties.SetName(button, a.Name);
+        button.Click += (_, _) => ShowYutAugmentInfo(button, player, a);
+        return button;
     }
-    // Name plate: color, finished / waiting / on-board counts and the augments, whose tooltips explain them.
+    private void ShowYutAugmentInfo(FrameworkElement anchor, JeungYutPlayer player, JeungYutAugment a)
+    {
+        yutAugmentInfo?.SetCurrentValue(System.Windows.Controls.Primitives.Popup.IsOpenProperty, false);
+        var status = YutAugmentStatus(player, a.Id);
+        var card = new StackPanel { MaxWidth = 260 };
+        card.Children.Add(new TextBlock { Text = $"{a.Icon}  {a.Name}", FontSize = 13, FontWeight = FontWeights.Bold, Foreground = YutTierBrush(a.Tier), TextWrapping = TextWrapping.Wrap });
+        card.Children.Add(new TextBlock { Text = $"{YutTierName(a.Tier)} / {a.Kind} · {player.Name}", FontSize = 9.5, Foreground = Theme.Paint("#91AB9C"), Margin = new Thickness(0, 1, 0, 4) });
+        card.Children.Add(new TextBlock { Text = a.Desc, FontSize = 11, Foreground = Theme.Paint("#EDF4F0"), TextWrapping = TextWrapping.Wrap });
+        if (status.Length > 0) card.Children.Add(new TextBlock { Text = "지금: " + status, FontSize = 10.5, Foreground = Theme.Paint("#FFE29A"), Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap });
+        var popup = new System.Windows.Controls.Primitives.Popup
+        {
+            PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true,
+            Child = new Border { Child = card, Padding = new Thickness(12, 9, 12, 10), CornerRadius = new CornerRadius(10), Background = Theme.Paint("#F2101B17"),
+                BorderBrush = YutTierBrush(a.Tier), BorderThickness = new Thickness(1) },
+        };
+        // Pressing the window itself closes it too.
+        popup.Child.MouseLeftButtonDown += (_, _) => popup.IsOpen = false;
+        yutAugmentInfo = popup; popup.IsOpen = true;
+    }
+    // Name plate: the player's color and name, and their augments as icons.
     private Border YutPlate(JeungYutRoom room, int seat)
     {
         var seatInfo = seat < room.Players.Count ? room.Players[seat] : null;
@@ -685,30 +713,14 @@ public partial class MainWindow
             FontSize = 11.5, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = seatInfo?.Id,
             Foreground = seatInfo is null ? Theme.Paint("#6F8579") : Theme.Paint(YutInk[seat]) });
         body.Children.Add(head);
-        string detail;
-        if (seatInfo is null) detail = "참가 대기";
-        else if (player is null) detail = seatInfo.Ready ? "준비 완료 ✓" : "준비 대기";
-        else
+        // Before the game the plate tells who is ready; during it the plate shows only the augments, as icons that open their description.
+        if (player is null)
+            body.Children.Add(new TextBlock { Text = seatInfo is null ? "참가 대기" : seatInfo.Ready ? "준비 완료 ✓" : "준비 대기", FontSize = 10,
+                Foreground = Theme.Paint(seatInfo is null ? "#6F8579" : "#C9D6CF"), TextWrapping = TextWrapping.Wrap });
+        else if (player.Augments.Count > 0)
         {
-            int count = player.Tokens.Count, done = player.Tokens.Count(t => t.Done), home = player.Tokens.Count(t => JeungYut.Position(t) == JeungYut.Home);
-            detail = $"{player.Turn}번째 턴 · 완주 {done}/{count} · 창고 {home} · 판 {count - done - home}" + (player.Boost > 0 ? $" · 추격 +{player.Boost}" : "");
-        }
-        body.Children.Add(new TextBlock { Text = detail, FontSize = 10, Foreground = Theme.Paint(seatInfo is null ? "#6F8579" : "#C9D6CF"), TextWrapping = TextWrapping.Wrap });
-        if (player is not null && YutPlayerNotes(player, current) is { Length: > 0 } notes)
-            body.Children.Add(new TextBlock { Text = notes, FontSize = 9.5, Foreground = Theme.Paint("#D5B2FF"), TextWrapping = TextWrapping.Wrap });
-        if (player is { Augments.Count: > 0 })
-        {
-            var augments = new WrapPanel();
-            foreach (var id in player.Augments)
-            {
-                var a = JeungYut.AugmentOf(id); var status = YutAugmentStatus(player, id);
-                augments.Children.Add(new Border
-                {
-                    Child = new TextBlock { Text = $"{a.Icon} {a.Name}", FontSize = 9.5, Foreground = YutTierBrush(a.Tier) },
-                    Padding = new Thickness(4, 0, 4, 1), Margin = new Thickness(0, 2, 3, 0), CornerRadius = new CornerRadius(4), Background = Theme.Paint("#22302A"),
-                    ToolTip = $"{a.Name} · {YutTierName(a.Tier)} / {a.Kind}\n{a.Desc}" + (status.Length > 0 ? $"\n지금: {status}" : ""),
-                });
-            }
+            var augments = new WrapPanel { Margin = new Thickness(0, 3, 0, 0) };
+            foreach (var id in player.Augments) augments.Children.Add(YutAugmentIcon(player, id));
             body.Children.Add(augments);
         }
         return new Border

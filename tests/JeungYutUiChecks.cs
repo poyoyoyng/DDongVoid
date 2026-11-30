@@ -92,7 +92,8 @@ internal static class JeungYutUiChecks
             var moved = false; bool sawStage = false, sawStageOther = false, sawHop = false;
             // Augments that cannot end the game or start a flick on their own, so the rest of the walk-through stays predictable.
             string[] calm = ["stride", "solo", "forward", "finish", "hunter", "comeback", "reroll", "shield", "aunt", "insurance", "friend", "treason", "jajinmori", "fisher"];
-            for (var step = 0; step < 8; step++)
+            // At least eight steps, and on until a move has hopped (a blocked capture moves nothing), up to a cap.
+            for (var step = 0; step < 24 && (step < 8 || !sawHop || !sawStage || !sawStageOther); step++)
             {
                 Wait(() => !Animating(host) && !Animating(guest));
                 if (Room(host).Game!.Phase == JeungYut.DraftPhase)
@@ -185,12 +186,19 @@ internal static class JeungYutUiChecks
             draftRoom.Deadline = DateTimeOffset.UtcNow.AddSeconds(60);
             draftGame.Traps = [new() { Node = "o7", Owner = 1 }, new() { Node = "o8", Owner = 0, Kind = "reward" }, new() { Node = "o9", Owner = 1, Kind = "poop" }];
             draftGame.Players[0].Garlic = ["o11"]; draftGame.Reaper = new() { Node = "c", Owner = 1 }; draftGame.Snipes = [new() { Node = "o12", Owner = 0 }];
+            draftGame.Players[1].Augments = ["garlic", "shield"]; draftGame.Players[1].Shields = 1;
             draftGame.Players[1].Tokens[0].Path = ["o1", "o2"]; draftGame.Players[1].Tokens[0].Shielded = true; draftGame.Players[1].Tokens[0].Soul = true;
             Set(host, "yutRoom", draftRoom); Set(host, "yutDrawn", null); Call(host, "DrawYutRoom"); Layout(host); Screenshot(host, "-draft");
             var texts = Find<TextBlock>((DependencyObject)host.Content).Select(t => t.Text).ToList();
             Assert(Buttons(host).Count(b => b.Tag is string tag && tag.StartsWith("augment:")) == 3 && texts.Any(t => t.StartsWith("⏱ ")) &&
                 texts.Any(t => t.Contains("선택 완료 ✓")) && texts.Any(t => t == "⚠") && texts.Any(t => t == "❦") && texts.Any(t => t == "☠"),
                 "증강 선택은 내 제안·남은 시간·모두의 진행 상황을 보여 주고 말판에 덫·마늘·사신을 표시");
+            Assert(!texts.Any(t => t.Contains("번째 턴") && t.Contains("완주")) && !texts.Any(t => t.Contains("창고")), "이름표에 턴·완주·창고 숫자 없음");
+            Press(Buttons(host).Single(b => Equals(b.Tag, "aug-info:shield")));
+            var info = (System.Windows.Controls.Primitives.Popup)Get(host, "yutAugmentInfo")!;
+            Assert(info.IsOpen && Find<TextBlock>(info.Child).Any(t => t.Text == JeungYut.AugmentOf("shield").Desc) && Find<TextBlock>(info.Child).Any(t => t.Text == "지금: 호신부 1/2회"),
+                "이름표의 증강 그림을 누르면 설명과 현재 상태 창이 열림");
+            info.IsOpen = false;
             Set(host, "yutRoom", store.Join(id, "p0")); Set(host, "yutPreviousGame", Room(host).Game); Set(host, "yutDrawn", null); Call(host, "DrawYutRoom");
             Click(guest, "기권하기"); Layout(guest);
             Assert(Room(guest).Status == JeungYutStatus.Playing && Buttons(guest).Any(b => Label(b) == "정말 기권할까요?"), "기권은 한 번 더 눌러야 확정");
