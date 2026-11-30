@@ -163,6 +163,7 @@ internal static class JeungYutChecks
             for (var attempt = 1; attempt <= 3; attempt++)
             {
                 aunt.Active = 0; Put(aunt, 0, 0, "o2"); Pending(aunt, 2); Move(aunt);
+                assert(aunt.Bounce is { Owner: 0, Text: "어쩌라고!" } shrug && shrug.Path.SequenceEqual(["o2", "o3", "o4"]) && shrug.Tokens.SequenceEqual([0]), "어쩌라고: 공격한 말이 간 길과 돌아올 자리 기록");
                 assert(aunt.Players[1].Immunity == 3 - attempt && aunt.Players[1].Tokens.All(t => JeungYut.Position(t) == "o4") && At(aunt, 0, 0) == "o2", "잡힘 면역 오류");
             }
             aunt.Active = 0; Pending(aunt, 2); Move(aunt); assert(aunt.Players[1].Tokens.All(t => JeungYut.Position(t) == "home"), "면역 소진 후 잡기 오류");

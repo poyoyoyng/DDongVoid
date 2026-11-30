@@ -181,6 +181,18 @@ internal static class JeungYutUiChecks
             Set(host, "yutRoom", shotRoom); Set(host, "yutDrawn", null); Call(host, "DrawYutRoom"); Layout(host);
             Assert(Animating(host) && Find<TextBlock>((DependencyObject)host.Content).Any(t => t.Text == "제대로 맞았다!"), "알까기 명중은 비행 애니메이션과 결과를 보여 줌");
             Wait(() => !Animating(host));
+            // 어쩌라고아줌마: the attacker walks to the square, “어쩌라고!” pops up over it and in the controls, and the piece walks back.
+            var shrugRoom = Room(host).Copy(); var shrugGame = shrugRoom.Game!; shrugGame.Flick = null; shrugGame.Revision += 2000;
+            shrugGame.Players[0].Tokens[0].Path = ["o1", "o2"];
+            shrugGame.Bounce = new() { Id = shrugGame.Revision, Owner = 0, Tokens = [0], Path = ["o2", "o3", "o4"], Text = "어쩌라고!" };
+            Set(host, "yutRoom", shrugRoom); Set(host, "yutDrawn", null); Call(host, "DrawYutRoom"); Layout(host);
+            Assert(Animating(host) && Find<TextBlock>((DependencyObject)host.Content).Any(t => t.Name == "YutShout" && t.Text == "어쩌라고!") &&
+                Find<TextBlock>((DependencyObject)host.Content).Any(t => t.Name == "YutShrug") &&
+                !Find<Grid>((DependencyObject)host.Content).Any(g => Equals(g.Tag, "piece:0:0")), "어쩌라고는 말판과 버튼 자리에 글씨를 띄우고 공격한 말이 갔다 돌아옴");
+            Wait(() => Find<TextBlock>((DependencyObject)host.Content).Any(t => t.Name == "YutShout" && t.Opacity > .99 && ((ScaleTransform)t.RenderTransform).ScaleX >= 1)); Screenshot(host, "-shrug");
+            Wait(() => !Animating(host));
+            Set(host, "yutDrawn", null); Call(host, "DrawYutRoom"); Layout(host);
+            Assert(Find<Grid>((DependencyObject)host.Content).Any(g => Equals(g.Tag, "piece:0:0")), "어쩌라고 뒤 공격한 말은 원래 자리에 그대로");
             var draftRoom = Room(host).Copy(); var draftGame = draftRoom.Game!; draftGame.Flick = null; draftGame.Phase = JeungYut.DraftPhase;
             draftGame.Draft = [new() { Offers = ["tower", "trap", "dogs"] }, new() { Offers = ["line", "copy", "quake"], Done = true }];
             draftRoom.Deadline = null;

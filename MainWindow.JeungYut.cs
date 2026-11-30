@@ -419,6 +419,12 @@ public partial class MainWindow
         // While the sticks are in the air or a flicked piece is flying, the stage replaces the controls.
         if (yutThrow is { } toss) { AddYutThrowStage(toss.Roll, toss.Owner); return; }
         if (yutFlight is { } flight) { AddYutFlightResult(flight.Shot); return; }
+        if (yutBounce is not null)
+        {
+            AddText("“어쩌라고!”", 22, "#E5484D", 2, 2, true).Name = "YutShrug";
+            AddText("상대가 잡기를 무시했어요! 공격한 말은 원래 자리로 돌아갑니다.", 11, "#C9D6CF", 0, 6);
+            return;
+        }
         if (game.LastRoll is { } roll && roll.Id == game.Revision) AddYutThrow(game, roll);
         else if (game.Log.FirstOrDefault(text => !text.EndsWith("번째 턴")) is { } latest) AddText(latest, 11, "#F4C59D", 0, 6);
         if (game.Phase == JeungYut.DraftPhase) { AddYutDraft(room, game); return; }

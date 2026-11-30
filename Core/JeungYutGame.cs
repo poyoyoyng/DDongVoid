@@ -116,6 +116,18 @@ public sealed class JeungYutFlick
     public int Victim { get; set; } = -1;
     public List<int> VictimTokens { get; set; } = [];
     public string Outcome { get; set; } = "miss";
+    // Why a hit was stopped (aunt · shield · heavy · peace · heaven), so the screen can say it.
+    public string? Blocker { get; set; }
+}
+
+// An attack that was shrugged off (어쩌라고아줌마): the attacker's walk to the square, shown going there and back.
+public sealed class JeungYutBounce
+{
+    public int Id { get; set; }
+    public int Owner { get; set; }
+    public List<int> Tokens { get; set; } = [];
+    public List<string> Path { get; set; } = [];
+    public string Text { get; set; } = "";
 }
 
 // A trap on the board: 밤길 조심해 (no kind), 말이오? 파티 (party · reward) or 히히 똥 (poop).
@@ -191,6 +203,7 @@ public sealed class JeungYutState
     public int NextId { get; set; } = 1;
     public JeungYutFlick? Flick { get; set; }
     public JeungYutRoll? LastRoll { get; set; }
+    public JeungYutBounce? Bounce { get; set; }
     public int Revision { get; set; }
 }
 
@@ -1132,16 +1145,16 @@ public static class JeungYut
         if (!repeat) s.Active = NextSeat(s, s.Active);
         s.Round++; BeginTurn(s, rng);
     }
-    private static (int Caught, bool Blocked, List<int> Ids) Capture(JeungYutState s, int owner, string at, bool flick = false)
+    private static (int Caught, bool Blocked, List<int> Ids, string? Blocker) Capture(JeungYutState s, int owner, string at, bool flick = false)
     {
         var vi = s.Players.FindIndex(p => p != s.Players[owner] && p.Tokens.Any(t => Position(t) == at));
-        if (vi < 0) return (0, false, []);
+        if (vi < 0) return (0, false, [], null);
         var victim = s.Players[vi]; var caught = victim.Tokens.Where(t => Position(t) == at).ToList();
-        if (Peaceful(s, owner, vi)) { Note(s, $"평화 협정! {victim.Name}의 말은 잡을 수 없습니다."); return (0, true, []); }
-        if (!flick && caught.Count > 1 && victim.Augments.Contains("heavy")) { Note(s, $"{victim.Name}의 무거운 짐! 업은 묶음은 잡히지 않습니다."); return (0, true, []); }
-        if (victim.Immunity > 0) { victim.Immunity--; Note(s, $"{victim.Name}: “어쩌라고!” 잡힘 면역 ({victim.Immunity}/3회 남음)"); return (0, true, []); }
-        if (victim.Shields > 0) { victim.Shields--; Note(s, $"{victim.Name}의 호신부가 잡기를 막았습니다. ({victim.Shields}회 남음)"); return (0, true, []); }
-        if (caught.Any(t => t.Shielded)) { foreach (var t in caught) t.Shielded = false; Note(s, $"{victim.Name}의 보호막이 잡기를 막았습니다."); return (0, true, []); }
+        if (Peaceful(s, owner, vi)) { Note(s, $"평화 협정! {victim.Name}의 말은 잡을 수 없습니다."); return (0, true, [], "peace"); }
+        if (!flick && caught.Count > 1 && victim.Augments.Contains("heavy")) { Note(s, $"{victim.Name}의 무거운 짐! 업은 묶음은 잡히지 않습니다."); return (0, true, [], "heavy"); }
+        if (victim.Immunity > 0) { victim.Immunity--; Note(s, $"{victim.Name}: “어쩌라고!” 잡힘 면역 ({victim.Immunity}/3회 남음)"); return (0, true, [], "aunt"); }
+        if (victim.Shields > 0) { victim.Shields--; Note(s, $"{victim.Name}의 호신부가 잡기를 막았습니다. ({victim.Shields}회 남음)"); return (0, true, [], "shield"); }
+        if (caught.Any(t => t.Shielded)) { foreach (var t in caught) t.Shielded = false; Note(s, $"{victim.Name}의 보호막이 잡기를 막았습니다."); return (0, true, [], "heaven"); }
         var dead = caught;
         if (victim.Augments.Contains("friend") && caught.Count > 1)
         {
@@ -1165,7 +1178,7 @@ public static class JeungYut
         {
             s.Throws++; Note(s, $"{s.Players[owner].Name}의 역모! 한 번 더 던집니다.");
         }
-        return (dead.Count, false, [.. dead.Select(t => t.Id)]);
+        return (dead.Count, false, [.. dead.Select(t => t.Id)], null);
     }
 
     // Pulling back launches the other way; a longer pull travels further, up to a cap the client cannot exceed.
@@ -1368,7 +1381,10 @@ public static class JeungYut
             if (killed > 0) { CheckAll(s); Settle(s, rng); return; }
         }
         var to = Position(moved);
-        var outcome = OnBoard(to) ? Capture(s, s.Active, to) : (Caught: 0, Blocked: false, Ids: new List<int>());
+        var outcome = OnBoard(to) ? Capture(s, s.Active, to) : (Caught: 0, Blocked: false, Ids: new List<int>(), Blocker: (string?)null);
+        // 어쩌라고아줌마: the attacker visibly goes to the square, gets told off and comes back to where it started.
+        if (outcome.Blocker == "aunt")
+            s.Bounce = new() { Id = s.Revision + 1, Owner = s.Active, Tokens = [.. g.Select(t => t.Id)], Path = [Position(g[0]), .. steps > 0 ? moved.Path.Skip(start) : [to]], Text = "어쩌라고!" };
         if (!outcome.Blocked)
         {
             foreach (var t in g) { t.Path = [.. moved.Path]; t.Done = moved.Done; if (steps > 0) t.Returning = false; }
@@ -1429,7 +1445,7 @@ public static class JeungYut
         if (shot.Hit is not null)
         {
             List<string> taken = [.. s.Players[victim].Tokens.First(x => Position(x) == shot.Hit).Path];
-            var result = Capture(s, s.Active, shot.Hit, true); s.Flick.Outcome = result.Blocked ? "blocked" : "hit";
+            var result = Capture(s, s.Active, shot.Hit, true); s.Flick.Outcome = result.Blocked ? "blocked" : "hit"; s.Flick.Blocker = result.Blocker;
             if (result.Caught > 0)
             {
                 // A successful flick takes over the victim's square, route included, and ends the turn without a bonus throw.

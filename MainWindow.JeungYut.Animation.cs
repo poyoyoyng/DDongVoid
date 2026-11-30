@@ -30,7 +30,9 @@ public partial class MainWindow
     // Animations belong to one match of one room; entering it shows the current state without replaying the past.
     private (Guid Room, int Match)? yutAnimationScope;
     private JeungYutState? yutPreviousGame;
-    private int? yutSeenRoll, yutSeenFlick;
+    private int? yutSeenRoll, yutSeenFlick, yutSeenBounce;
+    // An attack shrugged off by 어쩌라고아줌마: the attacker walks there, “어쩌라고!” pops up, and it walks back.
+    private (JeungYutBounce Bounce, double Start)? yutBounce;
     private (JeungYutRoll Roll, string Owner, double Start)? yutThrow;
     private (JeungYutFlick Shot, double Start)? yutFlight;
     private YutMotion? yutMotion;
@@ -38,17 +40,17 @@ public partial class MainWindow
     // Per-frame updates of the moving elements on the board drawn last.
     private readonly List<Action<double>> yutFrames = [];
     private double YutNow => yutClock.Elapsed.TotalMilliseconds;
-    // Throws and flicks hold the controls until they land; hops do not.
-    private bool YutAnimating => yutThrow is not null || yutFlight is not null;
+    // Throws, flicks and a shrugged-off attack hold the controls until they land; hops do not.
+    private bool YutAnimating => yutThrow is not null || yutFlight is not null || yutBounce is not null;
     private bool YutThrowRevealed => yutThrow is { } t && YutNow - t.Start >= YutRollMs;
     private string YutAnimationKey() =>
-        $"{(yutThrow is { } t ? (YutThrowRevealed ? "R" : "T") + t.Roll.Id : "")}|{yutFlight?.Shot.Id}|{yutMotion?.Start}";
+        $"{(yutThrow is { } t ? (YutThrowRevealed ? "R" : "T") + t.Roll.Id : "")}|{yutFlight?.Shot.Id}|{yutMotion?.Start}|{yutBounce?.Start}";
     private static double YutFlightMs(JeungYutFlick shot) =>
         Math.Clamp(Math.Sqrt(Math.Pow(shot.ToX - shot.FromX, 2) + Math.Pow(shot.ToY - shot.FromY, 2)) / .9, 250, 600);
 
     private void StopYutAnimations()
     {
-        yutThrow = null; yutFlight = null; yutMotion = null; yutFrames.Clear(); yutFrameTimer.Stop();
+        yutThrow = null; yutFlight = null; yutMotion = null; yutBounce = null; yutFrames.Clear(); yutFrameTimer.Stop();
     }
     private void DetectYutAnimations(JeungYutRoom room)
     {
@@ -57,7 +59,7 @@ public partial class MainWindow
         {
             StopYutAnimations();
             yutAnimationScope = (room.Id, room.Match); yutPreviousGame = game;
-            yutSeenRoll = game.LastRoll?.Id; yutSeenFlick = game.Flick?.Id;
+            yutSeenRoll = game.LastRoll?.Id; yutSeenFlick = game.Flick?.Id; yutSeenBounce = game.Bounce?.Id;
             return;
         }
         var now = YutNow;
@@ -73,7 +75,8 @@ public partial class MainWindow
             yutSeenRoll = roll.Id; yutThrow = (roll, room.Players[roll.Owner].Id, now);
         }
         if (newShot) { yutSeenFlick = game.Flick!.Id; yutFlight = (game.Flick!, now); }
-        if (yutThrow is null && yutFlight is null && yutMotion is null) return;
+        if (game.Bounce is { } bounce && bounce.Id != yutSeenBounce) { yutSeenBounce = bounce.Id; yutBounce = (bounce, now); }
+        if (yutThrow is null && yutFlight is null && yutMotion is null && yutBounce is null) return;
         if (!yutFrameHooked) { yutFrameTimer.Tick += (_, _) => YutFrame(); yutFrameHooked = true; }
         yutFrameTimer.Start();
     }
@@ -83,11 +86,12 @@ public partial class MainWindow
         if (yutThrow is { } t && now - t.Start >= YutRollMs + (t.Roll.Value == -1 ? YutBackdoRevealMs : YutRevealMs)) yutThrow = null;
         if (yutFlight is { } f && now - f.Start >= YutFlightMs(f.Shot) + YutAfterFlightMs) yutFlight = null;
         if (yutMotion is { } m && now - m.Start >= m.Duration) yutMotion = null;
+        if (yutBounce is { } b && now - b.Start >= YutBounceMs(b.Bounce)) yutBounce = null;
         if (panel != "jeungyut-room") { StopYutAnimations(); return; }
         foreach (var frame in yutFrames.ToArray()) frame(now);
         // Redraw only when a stage starts or ends; in between the frames move the existing elements.
         if (YutAnimationKey() != yutDrawnAnimation) DrawYutRoom();
-        if (yutThrow is null && yutFlight is null && yutMotion is null) yutFrameTimer.Stop();
+        if (yutThrow is null && yutFlight is null && yutMotion is null && yutBounce is null) yutFrameTimer.Stop();
     }
 
     // Which stacks moved between two states of the same match, and along which points of the board.
@@ -146,7 +150,8 @@ public partial class MainWindow
     // A hit flick leaves its shooters on the victim's square, so the flying disc stands in for them there.
     private bool YutHiddenStack(int owner, string node) =>
         (yutMotion is { } m && m.Hops.Any(h => h.Owner == owner && h.HideNode == node)) ||
-        (yutFlight is { } f && f.Shot.Owner == owner && f.Shot.Outcome != "miss" && (f.Shot.SourceNode == node || f.Shot.Outcome == "hit" && f.Shot.Hit == node));
+        (yutFlight is { } f && f.Shot.Owner == owner && f.Shot.Outcome != "miss" && (f.Shot.SourceNode == node || f.Shot.Outcome == "hit" && f.Shot.Hit == node)) ||
+        (yutBounce is { } b && b.Bounce.Owner == owner && b.Bounce.Path[0] == node);
     private static Grid YutDisc(int owner, string label)
     {
         var disc = new Grid { Width = 72, Height = 72, IsHitTestVisible = false, RenderTransformOrigin = new Point(.5, .5) };
@@ -228,7 +233,49 @@ public partial class MainWindow
                 }
                 MoveYutDisc(disc, x, y, opacity);
             });
+            if (shot.Outcome == "blocked" && shot.Blocker == "aunt" && shot.Hit is { } shrug)
+            {
+                var (shout, frame) = YutShout(JeungYut.Nodes[shrug], flight.Start + flightMs, YutAfterFlightMs); Animate(shout, frame);
+            }
         }
+        if (yutBounce is { } bounce)
+        {
+            var b = bounce.Bounce; var points = b.Path.Select(YutPoint).ToList(); var step = YutBounceStepMs(b); var travel = step * (points.Count - 1);
+            var disc = YutDisc(b.Owner, b.Tokens.Count > 1 ? $"×{b.Tokens.Count}" : (b.Tokens[0] + 1).ToString());
+            Animate(disc, now =>
+            {
+                var age = now - bounce.Start;
+                // There, a pause while it is told off, then the same way back.
+                var along = age < travel ? age : age < travel + YutShoutMs ? travel : Math.Max(0, 2 * travel + YutShoutMs - age);
+                if (points.Count < 2) { MoveYutDisc(disc, points[0].X, points[0].Y); return; }
+                var hop = Math.Min(points.Count - 2, (int)(along / step)); var f = Math.Clamp((along - hop * step) / step, 0, 1);
+                var (from, to) = (points[hop], points[hop + 1]); var ease = f * f * (3 - 2 * f);
+                MoveYutDisc(disc, from.X + (to.X - from.X) * ease, from.Y + (to.Y - from.Y) * ease - 26 * Math.Sin(Math.PI * f));
+            });
+            var (told, tell) = YutShout(points[^1], bounce.Start + travel, YutShoutMs); Animate(told, tell);
+        }
+    }
+    private const double YutShoutMs = 900;
+    private static (double X, double Y) YutPoint(string node) => node == JeungYut.Home ? YutHomePoint : node == JeungYut.Finish ? YutFinishPoint : JeungYut.Nodes[node];
+    private static double YutBounceStepMs(JeungYutBounce b) => Math.Min(YutStepMs, YutMaxHopMs / Math.Max(1, b.Path.Count - 1));
+    private static double YutBounceMs(JeungYutBounce b) => 2 * YutBounceStepMs(b) * (b.Path.Count - 1) + YutShoutMs + 40;
+    // The big “어쩌라고!” over the square: it pops up, holds, and fades away, kept inside the board.
+    private static (TextBlock Shout, Action<double> Frame) YutShout((double X, double Y) at, double start, double length)
+    {
+        var scale = new ScaleTransform();
+        var shout = new TextBlock
+        {
+            Text = "어쩌라고!", FontSize = 64, FontWeight = FontWeights.Black, Foreground = Theme.Paint("#E5484D"), Width = 360, Height = 90, TextAlignment = TextAlignment.Center,
+            IsHitTestVisible = false, RenderTransformOrigin = new Point(.5, .5), RenderTransform = scale, Name = "YutShout",
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Colors.White, BlurRadius = 0, ShadowDepth = 4, Opacity = .9 },
+        };
+        return (shout, now =>
+        {
+            var t = (now - start) / length;
+            var pop = t <= 0 ? .01 : t < .2 ? t / .2 * 1.15 : t < .3 ? 1.15 - (t - .2) / .1 * .15 : 1;
+            scale.ScaleX = scale.ScaleY = pop;
+            MoveYutDisc(shout, Math.Clamp(at.X, 180, 460), Math.Max(50, at.Y - 70) - 20 * Math.Clamp(t, 0, 1), t < 0 || t > 1 ? 0 : t > .75 ? (1 - t) / .25 : 1);
+        });
     }
 
     private static DoubleAnimationUsingKeyFrames YutKeys(double ms, bool forever, double delay, params (double At, double Value)[] keys)
@@ -306,6 +353,7 @@ public partial class MainWindow
         var (title, hint) = shot.Outcome switch
         {
             "miss" => ("앗, 빗나갔어요!", "날아간 말이 대기로 돌아갑니다."),
+            "blocked" when shot.Blocker == "aunt" => ("“어쩌라고!”", "상대가 알까기를 무시했어요. 내 말은 원래 자리로 돌아갑니다."),
             "blocked" => ("상대가 막았어요!", "양쪽 말은 제자리에 남습니다."),
             _ => ("제대로 맞았다!", "상대 묶음 탈락! 그 자리를 차지하고 턴이 끝나요."),
         };
