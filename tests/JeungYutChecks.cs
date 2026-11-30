@@ -297,6 +297,30 @@ internal static class JeungYutChecks
             room.Game.Phase = JeungYut.FlickPhase; room.Deadline = start; var flicker = room.Game.Active;
             assert(room.Expire(start, Fixed) && room.Game.Active != flicker && room.Game.Log.Any(text => text.Contains("알까기 시간 초과")), "알까기 마감 후 턴 종료");
         });
+        check("증윷 영역 전개: 고른 말이 두 차례 뒤 내 차례 시작까지 버티면 저장·복원을 거쳐도 승리", () =>
+        {
+            // A real room start (first player "a"), then every state goes through the same JSON as the room file.
+            var store = new JeungYutStore(Path.Combine(root, "증윷 영역 전개"), Draw(0));
+            var room = store.Create("a", "영역"); room = store.Join(room.Id, "b");
+            store.SetReady(room.Id, "a", true); room = store.SetReady(room.Id, "b", true);
+            assert(room.CurrentPlayerId == "a", "선 오류");
+            var s = room.Game!; Pick(s, "domain"); Put(s, 0, 0, "o1", "o2", "o3"); s.Phase = JeungYut.Roll; s.Throws = 1;
+            var options = JeungYut.SkillActions(s, null);
+            assert(options.Count == 1 && options[0].Action is null, "말을 고르기 전에는 안내만");
+            var use = JeungYut.SkillActions(s, 0).Single(o => o.Id == "domain").Action!;
+            JeungYut.Act(s, use, Fixed);
+            s = JsonSerializer.Deserialize<JeungYutState>(JsonSerializer.Serialize(s))!;
+            assert(s.Players[0].Domain is { Token: 0, Node: "o3", Until: 3 } && JeungYut.Uses(s.Players[0], "domain") == 0, "영역 전개 사용 기록");
+            assert(JeungYut.SkillActions(s, 0).All(o => o.Id != "domain"), "영역 전개는 판당 1회");
+            for (var guard = 0; s.Winner is null && guard < 10; guard++)
+            {
+                if (s.Throws > 0) JeungYut.Act(s, new() { Type = "roll" }, Draw(1.1 / 16));
+                else { var m = JeungYut.LegalMoves(s)[0]; JeungYut.Act(s, new() { Type = "move", Token = m.Token, Result = m.Result, Route = m.Route }, Fixed); }
+                assert(JeungYut.LegalMoves(s).All(m => s.Active != 0 || m.Token != 0), "영역 전개한 말은 움직이지 않음");
+                s = JsonSerializer.Deserialize<JeungYutState>(JsonSerializer.Serialize(s))!;
+            }
+            assert(s.Winner == 0 && s.WinReason == "영역 전개 · 두 차례 생존" && s.Players[0].Turn == 3, "두 차례 뒤 시작에 승리");
+        });
         check("증윷 방: 2~4인 준비·차례 검증·기권·승패 기록", () =>
         {
             var store = new JeungYutStore(Path.Combine(root, "증윷 저장소"), Fixed);

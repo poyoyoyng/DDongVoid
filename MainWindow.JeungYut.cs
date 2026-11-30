@@ -639,6 +639,8 @@ public partial class MainWindow
         "garlic" => $"마늘 {4 - (p.Garlic?.Count ?? 4)}/4개",
         "kim" => p.KimDoneTurn is int done ? (done <= p.KimUntil ? "김첨지 완주!" : "김첨지 시간 초과") : p.KimToken is int kim ? $"{kim + 1}번 말 · {p.KimUntil}번째 턴까지 완주" : "",
         "trade" or "bundle" or "excess" => $"말 {p.Tokens.Count}개 · 윷가락 {p.Sticks ?? 4}개",
+        "domain" => p.Domain is { } d ? $"{d.Token + 1}번 말 · {d.Until}번째 턴 시작까지 그 자리에서 버티면 승리 (지금 {p.Turn}번째 턴)"
+            : JeungYut.Uses(p, "domain") > 0 ? "판당 1회 · 내 차례에 말판의 내 말을 고른 뒤 사용" : "사용함 · 영역이 깨졌어요",
         _ when p.Uses.TryGetValue(id, out var left) => $"{left}회 남음",
         "cult" => $"의식 코인 {p.Coins}/12",
         "coup" => $"잡은 말 {p.CoupKills}/4",

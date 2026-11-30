@@ -200,6 +200,28 @@ internal static class JeungYutUiChecks
                 "이름표의 증강 그림을 누르면 설명과 현재 상태 창이 열림");
             info.IsOpen = false;
             Set(host, "yutRoom", store.Join(id, "p0")); Set(host, "yutPreviousGame", Room(host).Game); Set(host, "yutDrawn", null); Call(host, "DrawYutRoom");
+            // 영역 전개 from the screen: pick my piece on the board, press the skill, and the room records the domain.
+            var fileOptions = new JsonSerializerOptions { WriteIndented = true, Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+            var db = JsonSerializer.Deserialize<JeungYutDatabase>(File.ReadAllText(store.FilePath), fileOptions)!;
+            var domainRoom = db.Rooms.Single(r => r.Id == id); var dg = domainRoom.Game!; var hostSeat = domainRoom.IndexOf("p0");
+            dg.Active = hostSeat; dg.Phase = JeungYut.Roll; dg.Throws = 1; dg.Pending = []; dg.Draft = null; dg.Flick = null; dg.LastRoll = null;
+            foreach (var pl in dg.Players) foreach (var t in pl.Tokens) { t.Path = []; t.Done = false; }
+            dg.Players[hostSeat].Augments.Add("domain"); dg.Players[hostSeat].Uses["domain"] = 1; dg.Players[hostSeat].Tokens[0].Path = ["o1", "o2", "o3"];
+            domainRoom.Revision += 10; dg.Revision += 10; File.WriteAllText(store.FilePath, JsonSerializer.Serialize(db, fileOptions));
+            Set(host, "yutRoom", store.Join(id, "p0")); Set(host, "yutPreviousGame", Room(host).Game); Set(host, "yutDrawn", null); Call(host, "DrawYutRoom"); Layout(host);
+            Wait(() => !Animating(host));
+            Assert(Find<TextBlock>((DependencyObject)host.Content).Any(t => t.Text.Contains("영역 전개") && t.Text.Contains("판 위의 내 말을 먼저 고르세요")), "영역 전개는 말을 고르라고 안내");
+            Tap(Find<Grid>((DependencyObject)host.Content).Single(g => Equals(g.Tag, $"piece:{hostSeat}:0"))); Layout(host);
+            var domainButton = Buttons(host).Single(b => Label(b) == "1번 말로 영역 전개");
+            var domainRevision = Room(host).Revision; Press(domainButton);
+            Wait(() => Idle() && Room(host).Revision > domainRevision);
+            Assert(Room(host).Game!.Players[hostSeat].Domain is { Token: 0, Node: "o3" }, "말판에서 말을 고르고 영역 전개 버튼을 누르면 방에 기록");
+            Layout(host); Press(Buttons(host).Single(b => Equals(b.Tag, "aug-info:domain")));
+            var domainInfo = (System.Windows.Controls.Primitives.Popup)Get(host, "yutAugmentInfo")!;
+            Assert(Find<TextBlock>(domainInfo.Child).Any(t => t.Text.StartsWith("지금: 1번 말 · ") && t.Text.Contains("버티면 승리")), "영역 전개 그림을 누르면 버티는 말과 승리 턴을 보여 줌");
+            domainInfo.IsOpen = false;
+            // The file was edited behind the guest's back, so its screen reads the room again before it resigns.
+            Set(guest, "yutRoom", store.Join(id, "p1")); Set(guest, "yutPreviousGame", Room(guest).Game); Set(guest, "yutDrawn", null); Call(guest, "DrawYutRoom"); Layout(guest);
             Click(guest, "기권하기"); Layout(guest);
             Assert(Room(guest).Status == JeungYutStatus.Playing && Buttons(guest).Any(b => Label(b) == "정말 기권할까요?"), "기권은 한 번 더 눌러야 확정");
             Click(guest, "정말 기권할까요?");
