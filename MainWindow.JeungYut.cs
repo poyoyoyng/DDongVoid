@@ -26,7 +26,7 @@ public partial class MainWindow
     private (Guid Room, int Revision)? yutResignArmed;
     // Which throw result and which of my pieces are picked; both only narrow down the move buttons.
     private int? yutSelectedResult, yutSelectedToken;
-    // Ticks the draft and flick countdowns between polls, sends my flick's timeout and lets the room pick for late drafters.
+    // Ticks the flick countdown between polls, sends my flick's timeout and lets the room end a flick nobody finished.
     private readonly DispatcherTimer yutCountdown = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(200) };
     private bool yutCountdownHooked;
     private TextBlock? yutClockText;
@@ -49,17 +49,11 @@ public partial class MainWindow
         yutCountdown.Start();
     }
     private static string YutFlickKey(JeungYutState game) => $"{game.Round}:{game.Active}:{game.Players[game.Active].Turn}";
-    // The countdown line of a shared draft (the room's deadline) or a flick (this screen's own clock).
+    // The countdown line of a flick (this screen's own clock). Drafts have no time limit in the app.
     private void ShowYutClock(JeungYutRoom room, JeungYutState game)
     {
         if (yutClockText is null) return;
-        if (game.Phase == JeungYut.DraftPhase && room.Deadline is { } draftEnd)
-        {
-            var left = Math.Max(0, (draftEnd - JeungYut.DraftGrace - DateTimeOffset.UtcNow).TotalSeconds);
-            yutClockText.Text = $"⏱ {Math.Ceiling(left)}초 안에 고르지 않으면 맨 앞 증강이 자동으로 골라져요";
-            yutClockText.Foreground = Theme.Paint(left <= 5 ? "#F4B69D" : "#A7F3CE");
-        }
-        else if (game.Phase == JeungYut.FlickPhase && yutFlickClock is { } clock && clock.Key == YutFlickKey(game))
+        if (game.Phase == JeungYut.FlickPhase && yutFlickClock is { } clock && clock.Key == YutFlickKey(game))
         {
             var left = Math.Max(0, clock.EndsAt - YutNow);
             yutClockText.Text = $"⏱ {Math.Ceiling(left / 1000)}초 · {JeungYut.FlickSeconds}초 안에 쏘지 않으면 턴이 끝나요!";
@@ -84,7 +78,7 @@ public partial class MainWindow
                 YutPlay(room, new() { Type = "flickTimeout" });
             }
         }
-        // The room's own deadline is the backstop: any participant who sees it pass lets the room pick for the late players.
+        // The room's own deadline is the backstop: any participant who sees a flick's deadline pass ends that turn for the room.
         if (room.Deadline is { } deadline && now >= deadline && yutExpireAsked != deadline && !busy)
         {
             yutExpireAsked = deadline;
@@ -169,7 +163,7 @@ public partial class MainWindow
             "· 윷·모와 잡기는 한 번 더 던집니다. 상대가 있는 칸에 정확히 도착하면 묶음 전체를 대기로 보냅니다. 내 말끼리 만나면 업고 함께 움직입니다.\n" +
             "· 오른쪽 위·왼쪽 위 모서리에서 이동을 시작하면 지름길을 고를 수 있고, 중앙에 멈췄다면 다음에 빠른 출구를 고를 수 있습니다.\n" +
             "· 첫 차례(선)는 무작위이고, 이름표 순서대로 돌아갑니다.\n" +
-            $"· 선 플레이어의 3·6·9번째 턴에 모두 동시에 무작위 증강 3개 중 하나를 고릅니다. 고를 때마다 다시 제안받기 1번, {JeungYut.DraftSeconds}초 안에 고르지 않으면 맨 앞 증강이 자동으로 골라집니다.\n" +
+            "· 선 플레이어의 3·6·9번째 턴에 모두 동시에 무작위 증강 3개 중 하나를 고릅니다. 고를 때마다 다시 제안받기 1번이 있고, 시간 제한 없이 모두 고르면 이어집니다.\n" +
             $"· 알까기는 {JeungYut.FlickSeconds}초 안에 쏘지 않으면 턴이 끝납니다.", 11.5, "#C9D6CF", 0, 10);
         foreach (var a in JeungYut.Augments)
         {
@@ -509,12 +503,11 @@ public partial class MainWindow
         AddYutSkills(room, game);
         AddYutRecruit(room, game);
     }
-    // The shared draft: everyone's progress, the countdown, and my own offers (or jinx targets) while I still have to pick.
+    // The shared draft: everyone's progress and my own offers (or jinx targets) while I still have to pick.
     private void AddYutDraft(JeungYutRoom room, JeungYutState game)
     {
         var seat = room.IndexOf(userId!); var entry = seat >= 0 ? game.Draft?[seat] : null; var me = seat >= 0 ? game.Players[seat] : null;
         AddText($"모두 증강을 고르는 중 · 모두 고르면 {game.Players[game.Active].Name}님의 차례로 이어져요.", 11.5, "#A7F3CE", 0, 2, true);
-        yutClockText = AddText("", 11, "#A7F3CE", 0, 4); ShowYutClock(room, game);
         var status = string.Join("\n", game.Draft!.Select((x, i) => x is null ? null
             : $"{game.Players[i].Name} · {(x.Done ? "선택 완료 ✓" : x.Stage == "jinx" ? "징크스 대상 고르는 중…" : "고르는 중…")}").Where(x => x is not null));
         AddText(status, 10.5, "#C9D6CF", 0, 6);

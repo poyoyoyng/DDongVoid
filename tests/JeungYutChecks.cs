@@ -274,7 +274,7 @@ internal static class JeungYutChecks
             foreach (var t in bundle.Players[0].Tokens.Take(4)) t.Done = true;
             JeungYut.CheckWin(bundle, 0); assert(bundle.Winner is null, "말 5개 중 4개 완주로 승리");
         });
-        check("증윷 방: 증강 선택은 각자 자리에서 동시에 · 마감이 지나면 방이 대신 고름", () =>
+        check("증윷 방: 증강 선택은 각자 자리에서 동시에 · 시간 제한 없음 · 알까기는 마감 후 턴 종료", () =>
         {
             var start = DateTimeOffset.UnixEpoch;
             var room = new JeungYutRoom { Id = Guid.NewGuid(), Players = [new() { Id = "a" }, new() { Id = "b" }] };
@@ -282,15 +282,18 @@ internal static class JeungYutChecks
             assert(room.LastMessage == "a님 선! 시계 방향으로 차례가 돌아갑니다.", "선 알림 오류");
             for (var guard = 0; room.Game!.Phase != JeungYut.DraftPhase && guard < 20; guard++)
                 room.Act(room.CurrentPlayerId!, room.Revision, new() { Type = "roll" }, Draw(1.1 / 16), start);
-            assert(room.Game.Phase == JeungYut.DraftPhase && room.Deadline == start + TimeSpan.FromSeconds(JeungYut.DraftSeconds) + JeungYut.DraftGrace, "증강 선택 마감 설정");
+            assert(room.Game.Phase == JeungYut.DraftPhase && room.Deadline is null, "증강 선택에는 마감 시각이 없음");
             var offer = room.Game.Draft![1]!.Offers.First(x => x != "objection");
             room.Act("b", 0, new() { Type = "augment", Id = offer }, Fixed, start + TimeSpan.FromSeconds(30));
-            assert(room.Game.Draft![1]!.Done && room.Game.Players[1].Augments.Contains(offer) && room.Deadline == start + TimeSpan.FromSeconds(92), "차례가 아니어도 내 자리 증강 선택");
+            assert(room.Game.Draft![1]!.Done && room.Game.Players[1].Augments.Contains(offer) && room.Deadline is null, "차례가 아니어도 내 자리 증강 선택");
             Reject(() => room.Act("b", room.Revision, new() { Type = "augment", Id = offer }, Fixed, start));
             Reject(() => room.Act("a", room.Revision, new() { Type = "draftTimeout" }, Fixed, start));
-            assert(!room.Expire(start + TimeSpan.FromSeconds(91), Fixed), "마감 전 자동 선택");
-            assert(room.Expire(start + TimeSpan.FromSeconds(92), Fixed) && room.Game.Phase != JeungYut.DraftPhase && JeungYut.DraftsOf(room.Game.Players[0]) == 1 &&
-                room.Deadline is null, "마감 후 남은 증강 자동 선택");
+            assert(!room.Expire(start + TimeSpan.FromDays(1), Fixed) && room.Game.Phase == JeungYut.DraftPhase, "오래 기다려도 자동 선택하지 않음");
+            // A deadline left on a draft by an older version only goes away; nobody's augment is picked for them.
+            room.Deadline = start;
+            assert(room.Expire(start, Fixed) && room.Game.Phase == JeungYut.DraftPhase && room.Deadline is null && JeungYut.DraftsOf(room.Game.Players[0]) == 0, "예전 마감 시각은 지우기만 함");
+            room.Act("a", room.Revision, new() { Type = "augment", Id = room.Game.Draft![0]!.Offers.First(x => x != "objection") }, Fixed, start);
+            assert(room.Game.Phase != JeungYut.DraftPhase, "모두 고르면 이어서 진행");
             room.Game.Phase = JeungYut.FlickPhase; room.Deadline = start; var flicker = room.Game.Active;
             assert(room.Expire(start, Fixed) && room.Game.Active != flicker && room.Game.Log.Any(text => text.Contains("알까기 시간 초과")), "알까기 마감 후 턴 종료");
         });

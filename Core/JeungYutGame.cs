@@ -203,9 +203,8 @@ public static class JeungYut
     public const double FlickMaxPull = 180, FlickMaxTravel = 760, FlickMinPull = 8, BoardSize = 640;
     public static readonly int[] Milestones = [3, 6, 9];
     public const int FlickSeconds = 3;
-    // A shared draft waits this long; then everyone still choosing gets their first offer. The room adds a short grace for slow shared folders.
-    public const int DraftSeconds = 90;
-    public static readonly TimeSpan DraftGrace = TimeSpan.FromSeconds(2), FlickGrace = TimeSpan.FromSeconds(5);
+    // The room waits a little past the flick's seconds for slow shared folders. Drafts have no time limit in the app.
+    public static readonly TimeSpan FlickGrace = TimeSpan.FromSeconds(5);
 
     public static readonly JeungYutAugment[] Augments =
     [
@@ -1477,7 +1476,7 @@ public sealed class JeungYutRoom
     public JeungYutState? Game { get; set; }
     public List<string> Winners { get; set; } = [];
     public string? LastMessage { get; set; }
-    // When a shared draft or a flick runs out of time; whoever sees it pass first lets the room pick for the late players.
+    // When a flick runs out of time; whoever sees it pass first ends that turn for the room.
     public DateTimeOffset? Deadline { get; set; }
     public string? HostId => Players.FirstOrDefault()?.Id;
     public string? CurrentPlayerId => Status == JeungYutStatus.Playing && Game is { } g ? Players[g.Active].Id : null;
@@ -1524,24 +1523,20 @@ public sealed class JeungYutRoom
         }
         Apply(action, rng, now);
     }
-    // Lets the room pick for whoever is late once the deadline has passed; returns whether anything changed.
+    // Ends a flick once its deadline has passed; returns whether anything changed. The app's drafts have no time limit,
+    // so a deadline left on a draft by an older version is simply dropped.
     public bool Expire(DateTimeOffset now, Func<double> rng)
     {
         if (Status != JeungYutStatus.Playing || Game is null || Deadline is not { } deadline || now < deadline) return false;
         if (Game.Phase == JeungYut.FlickPhase) Apply(new() { Type = "flickTimeout" }, rng, now);
-        else if (Game.Phase == JeungYut.DraftPhase) Apply(new() { Type = "draftTimeout" }, rng, now);
         else { Deadline = null; Revision++; }
         return true;
     }
     private void Apply(JeungYutAction action, Func<double> rng, DateTimeOffset now)
     {
-        var drafting = Game!.Phase == JeungYut.DraftPhase;
-        JeungYut.Act(Game, action, rng);
-        Revision++; LastMessage = Game.Log.FirstOrDefault();
-        // A draft keeps the clock it started with while players pick one by one.
-        Deadline = Game.Phase == JeungYut.FlickPhase ? now + TimeSpan.FromSeconds(JeungYut.FlickSeconds) + JeungYut.FlickGrace
-            : Game.Phase == JeungYut.DraftPhase ? (drafting && Deadline is not null ? Deadline : now + TimeSpan.FromSeconds(JeungYut.DraftSeconds) + JeungYut.DraftGrace)
-            : null;
+        JeungYut.Act(Game!, action, rng);
+        Revision++; LastMessage = Game!.Log.FirstOrDefault();
+        Deadline = Game.Phase == JeungYut.FlickPhase ? now + TimeSpan.FromSeconds(JeungYut.FlickSeconds) + JeungYut.FlickGrace : null;
         if (Game.Winner is int winner) Finish([Players[winner].Id], $"{Players[winner].Id} 승리! {Game.WinReason}");
     }
     // Resigning ends the match: whoever else has finished the most pieces wins, sharing the win on a tie.

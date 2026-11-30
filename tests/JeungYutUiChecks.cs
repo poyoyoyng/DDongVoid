@@ -183,16 +183,16 @@ internal static class JeungYutUiChecks
             Wait(() => !Animating(host));
             var draftRoom = Room(host).Copy(); var draftGame = draftRoom.Game!; draftGame.Flick = null; draftGame.Phase = JeungYut.DraftPhase;
             draftGame.Draft = [new() { Offers = ["tower", "trap", "dogs"] }, new() { Offers = ["line", "copy", "quake"], Done = true }];
-            draftRoom.Deadline = DateTimeOffset.UtcNow.AddSeconds(60);
+            draftRoom.Deadline = null;
             draftGame.Traps = [new() { Node = "o7", Owner = 1 }, new() { Node = "o8", Owner = 0, Kind = "reward" }, new() { Node = "o9", Owner = 1, Kind = "poop" }];
             draftGame.Players[0].Garlic = ["o11"]; draftGame.Reaper = new() { Node = "c", Owner = 1 }; draftGame.Snipes = [new() { Node = "o12", Owner = 0 }];
             draftGame.Players[1].Augments = ["garlic", "shield"]; draftGame.Players[1].Shields = 1;
             draftGame.Players[1].Tokens[0].Path = ["o1", "o2"]; draftGame.Players[1].Tokens[0].Shielded = true; draftGame.Players[1].Tokens[0].Soul = true;
             Set(host, "yutRoom", draftRoom); Set(host, "yutDrawn", null); Call(host, "DrawYutRoom"); Layout(host); Screenshot(host, "-draft");
             var texts = Find<TextBlock>((DependencyObject)host.Content).Select(t => t.Text).ToList();
-            Assert(Buttons(host).Count(b => b.Tag is string tag && tag.StartsWith("augment:")) == 3 && texts.Any(t => t.StartsWith("⏱ ")) &&
+            Assert(Buttons(host).Count(b => b.Tag is string tag && tag.StartsWith("augment:")) == 3 && !texts.Any(t => t.StartsWith("⏱ ")) &&
                 texts.Any(t => t.Contains("선택 완료 ✓")) && texts.Any(t => t == "⚠") && texts.Any(t => t == "❦") && texts.Any(t => t == "☠"),
-                "증강 선택은 내 제안·남은 시간·모두의 진행 상황을 보여 주고 말판에 덫·마늘·사신을 표시");
+                "증강 선택은 내 제안·모두의 진행 상황을 보여 주고(남은 시간 없음) 말판에 덫·마늘·사신을 표시");
             Assert(!texts.Any(t => t.Contains("번째 턴") && t.Contains("완주")) && !texts.Any(t => t.Contains("창고")), "이름표에 턴·완주·창고 숫자 없음");
             Press(Buttons(host).Single(b => Equals(b.Tag, "aug-info:shield")));
             var info = (System.Windows.Controls.Primitives.Popup)Get(host, "yutAugmentInfo")!;
