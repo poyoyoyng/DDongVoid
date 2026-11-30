@@ -1,4 +1,4 @@
-import {AUGMENTS,augmentOf,MILESTONES,NODES,LINES,createGame,act,legalMoves,position,has,label,botAction,dopamineTurnsLeft,dopamineDebuffTurnsLeft,flickFromPull,FLICK_SECONDS,DRAFT_SECONDS,DRAFT_GRACE_MS,FLICK_MAX_PULL,FLICK_MAX_TRAVEL,FLICK_MIN_PULL,recruitOptions,trapOptions,copyOption,swapReady,swapTargets,quakeReady,skillActions,squareLabel,firstCall} from './engine.mjs';
+import {AUGMENTS,augmentOf,MILESTONES,NODES,LINES,createGame,act,legalMoves,position,has,label,botAction,dopamineTurnsLeft,dopamineDebuffTurnsLeft,flickFromPull,FLICK_SECONDS,DRAFT_SECONDS,DRAFT_GRACE_MS,FLICK_MAX_PULL,FLICK_MAX_TRAVEL,FLICK_MIN_PULL,recruitOptions,trapOptions,copyOption,swapReady,swapTargets,quakeReady,skillActions,squareLabel,firstCall,isFrozen} from './engine.mjs';
 import {throwFaces} from './throw-view.mjs';
 import {createChat} from '../chat.js';
 const $=id=>document.getElementById(id);
@@ -34,8 +34,11 @@ function showThrow(event){
   throwRevealTimer=setTimeout(()=>{
     if(throwAnimation!==current)return;
     const stage=$('throw-stage');stage.className='throw-stage is-revealed';
-    stage.innerHTML=`<p class="throw-owner">${esc(name)} · ${event.reroll?'다시 던진 결과':'던진 결과'}</p><div class="toss-sticks" aria-hidden="true">${throwFaces(event.value,state.players[event.owner].sticks).map((face,i)=>`<i class="toss-stick ${face}" style="--i:${i}"></i>`).join('')}</div><div class="throw-outcome"><strong>${label(event.value)}!</strong><span>${event.value<0?'뒤로 1칸':event.value+'칸 이동'}${event.extra?` · ${event.extra}번 더 던져요!`:''}</span></div>`;
-    $('phase-badge').textContent=`${label(event.value)} · 결과`;
+    // 이도류 throws two results at once, so both sets of sticks and both moves are shown.
+    const values=Number.isInteger(event.second)?[event.value,event.second]:[event.value],sticks=state.players[event.owner].sticks;
+    const faces=values.map(v=>`<div class="toss-sticks" aria-hidden="true">${throwFaces(v,sticks).map((face,i)=>`<i class="toss-stick ${face}" style="--i:${i}"></i>`).join('')}</div>`).join('');
+    stage.innerHTML=`<p class="throw-owner">${esc(name)} · ${event.reroll?'다시 던진 결과':'던진 결과'}</p>${values.length>1?`<div class="toss-pair">${faces}</div>`:faces}<div class="throw-outcome"><strong>${values.map(label).join(' + ')}!</strong><span>${values.map(v=>v<0?'뒤로 1칸':v+'칸 이동').join(' · ')}${event.extra?` · ${event.extra}번 더 던져요!`:''}</span></div>`;
+    $('phase-badge').textContent=`${values.map(label).join(' + ')} · 결과`;
     throwEndTimer=setTimeout(()=>{if(throwAnimation!==current)return;stopThrow();render();},event.value===-1?1000:reduced?800:1150);
   },Math.max(0,(reduced?80:760)-(performance.now()-current.started)));
 }
@@ -97,7 +100,7 @@ function renderBoard(view=state){
   for(let owner=0;owner<state.players.length;owner++) {
     const groups=new Map();for(const t of state.players[owner].tokens){const node=position(t);if(NODES[node])groups.set(node,[...(groups.get(node)||[]),t]);}
     for(const [node,tokens] of groups){if(shotAnimation&&owner===shotAnimation.shot.owner&&(node===shotAnimation.shot.sourceNode||shotAnimation.shot.outcome==='hit'&&node===shotAnimation.shot.hit))continue;const n=NODES[node],id=tokens[0].id,selected=owner===state.active&&selectedToken!==null&&tokens.some(t=>t.id===selectedToken);
-      svg+=`<g class="piece ${['blue','red','purple','golden'][owner]} ${selected?'selected':''}" data-piece="${id}" data-owner="${owner}" role="button" tabindex="0" aria-label="${esc(state.players[owner].name)} ${tokens.map(t=>t.id+1).join('·')}번 말, ${tokens.length}개 묶음" transform="translate(${n.x} ${n.y})">${selected?'<circle class="selection-ring" r="29"/>':''}${tokens.some(t=>t.shielded)?'<circle class="shield-ring" r="27"/>':''}${tokens.some(t=>t.soul)?'<circle class="soul-ring" r="31"/>':''}${tokens.some(t=>(t.frozenUntil??0)>0&&t.frozenUntil>=state.players[owner].turn||state.players[owner].domain?.token===t.id)?'<circle class="frozen-ring" r="24"/>':''}${tokens.length>1?'<circle class="stack-ring" r="26"/>':''}<circle r="21"/><text>${tokens.length>1?'×'+tokens.length:id+1}</text><text class="piece-label">${tokens.length>1?tokens.map(t=>t.id+1).join(' · '):''}</text></g>`;
+      svg+=`<g class="piece ${['blue','red','purple','golden'][owner]} ${selected?'selected':''}" data-piece="${id}" data-owner="${owner}" role="button" tabindex="0" aria-label="${esc(state.players[owner].name)} ${tokens.map(t=>t.id+1).join('·')}번 말, ${tokens.length}개 묶음" transform="translate(${n.x} ${n.y})">${selected?'<circle class="selection-ring" r="29"/>':''}${tokens.some(t=>t.shielded)?'<circle class="shield-ring" r="27"/>':''}${tokens.some(t=>t.soul)?'<circle class="soul-ring" r="31"/>':''}${tokens.some(t=>isFrozen(state.players[owner],t))?'<circle class="frozen-ring" r="24"/>':''}${tokens.length>1?'<circle class="stack-ring" r="26"/>':''}<circle r="21"/><text>${tokens.length>1?'×'+tokens.length:id+1}</text><text class="piece-label">${tokens.length>1?tokens.map(t=>t.id+1).join(' · '):''}</text></g>`;
     }
   }
   for(const shot of state.snipes??[]){const n=NODES[shot.node];svg+=`<g class="snipe" transform="translate(${n.x} ${n.y})" aria-hidden="true"><circle r="35"/><text y="-36">⌖</text></g>`;}
@@ -207,7 +210,7 @@ function render(){
   if(selectedToken!==null){const t=view.players[view.active].tokens[selectedToken];if(!t||t.done)selectedToken=null;}
   renderPlayers(view);renderBoard(view);renderAction(view);syncDraftClock();
   if(throwAnimation)$('phase-badge').textContent=throwAnimation.event&&$('throw-stage').classList.contains('is-revealed')?`${label(throwAnimation.event.value)} · 결과`:'윷 던지는 중';
-  if(shotAnimation){$('phase-badge').textContent='알까기 비행 중';if(!flightFrame)flightFrame=requestAnimationFrame(animateFlight);}else if(view.phase==='flick'&&selectedToken!==null&&canPlay())showAim(-Math.cos(aimAngle)*aimPull,-Math.sin(aimAngle)*aimPull);
+  if(shotAnimation){$('phase-badge').textContent='알까기 비행 중';if(!flightFrame)flightFrame=requestAnimationFrame(animateFlight);}else if(view.phase==='flick'&&selectedToken!==null&&canPlay()&&!heldGroup(selectedToken))showAim(-Math.cos(aimAngle)*aimPull,-Math.sin(aimAngle)*aimPull);
   $('board-status').textContent=view.phase==='won'?'A BEAUTIFUL FINISH':online&&!online.ready?'WAITING FOR A FRIEND':`${view.players[view.active].name}의 차례`;
   $('turn-label').textContent=`${view.players[view.active].turn}번째 턴`;
   $('milestones').innerHTML='<div class="milestone-row">'+MILESTONES.map((t,i)=>`${i?'<i class="mile-line"></i>':''}<span class="mile ${view.players[view.active].augments.length>i?'done':''}">${t}</span>`).join('')+'</div>';
@@ -391,8 +394,10 @@ function animateFlight(now){
   const knocked=$('knocked-piece');if(knocked){const p=NODES[shot.hit];knocked.setAttribute('transform',`translate(${p.x+shot.launch.dx*300*after} ${p.y+shot.launch.dy*300*after+100*after*after}) rotate(${120*after})`);knocked.setAttribute('opacity',1-after);}
   if(age>=flightMs+480){shotAnimation=null;render();}else flightFrame=requestAnimationFrame(animateFlight);
 }
+// A group held by 잠깐! or 영역 전개 cannot shoot, so it is never picked up for 알까기.
+function heldGroup(id){const p=state.players[state.active],t=p.tokens[id];return Boolean(t)&&p.tokens.some(x=>position(x)===position(t)&&isFrozen(p,x));}
 $('board').addEventListener('pointerdown',e=>{
-  if(state.phase!=='flick'||!canPlay()||e.button!==0)return;const piece=e.target.closest('[data-piece]');if(!piece||+piece.dataset.owner!==state.active)return;
+  if(state.phase!=='flick'||!canPlay()||e.button!==0)return;const piece=e.target.closest('[data-piece]');if(!piece||+piece.dataset.owner!==state.active||heldGroup(+piece.dataset.piece))return;
   e.preventDefault();selectedToken=+piece.dataset.piece;const source=NODES[position(state.players[state.active].tokens[selectedToken])];
   drag={token:selectedToken,source,start:boardPoint(e),pointer:e.pointerId};$('board').focus({preventScroll:true});$('board').setPointerCapture(e.pointerId);showAim(0,0);
 });
@@ -404,7 +409,7 @@ $('board').addEventListener('pointerup',e=>{
 $('board').addEventListener('pointercancel',()=>{drag=null;render();});
 $('board').addEventListener('lostpointercapture',()=>{if(drag){drag=null;render();}});
 $('board').addEventListener('keydown',e=>{
-  if(state.phase!=='flick'||!canPlay()||selectedToken===null||!NODES[position(state.players[state.active].tokens[selectedToken])])return;
+  if(state.phase!=='flick'||!canPlay()||selectedToken===null||!NODES[position(state.players[state.active].tokens[selectedToken])]||heldGroup(selectedToken))return;
   if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','-',' ','Escape'].includes(e.key)){
     e.preventDefault();e.stopImmediatePropagation();
     if(e.key==='ArrowLeft')aimAngle-=Math.PI/36;if(e.key==='ArrowRight')aimAngle+=Math.PI/36;

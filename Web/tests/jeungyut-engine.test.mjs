@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {AUGMENTS,NODES,act,createGame,walk,position,legalMoves,checkWin,simulateFlick,botAction,dopamineTurnsLeft,dopamineDebuffTurnsLeft,flickFromPull,FLICK_MAX_PULL,FLICK_MAX_TRAVEL,FLICK_MIN_PULL,recruitOptions,trapOptions,copyOption,swapReady,swapTargets,quakeReady,skillActions} from '../public/jeung-yut/engine.mjs';
+import {AUGMENTS,NODES,act,createGame,walk,position,legalMoves,checkWin,simulateFlick,botAction,dopamineTurnsLeft,dopamineDebuffTurnsLeft,flickFromPull,FLICK_MAX_PULL,FLICK_MAX_TRAVEL,FLICK_MIN_PULL,recruitOptions,trapOptions,copyOption,swapReady,swapTargets,quakeReady,skillActions,isFrozen} from '../public/jeung-yut/engine.mjs';
 const fixed=()=>.4;
 const fresh=()=>createGame(['청','홍'],true,fixed);
 function put(s,p,id,path){s.players[p].tokens[id].path=Array.isArray(path)?path:[path];}
@@ -598,4 +598,165 @@ test('첫 차례는 무작위로 정해지고 "OO님 선!"을 알린 뒤, 그 �
   const three=createGame(['A','B','C'],true,()=>.9);assert.equal(three.first,2);act(three,{type:'roll'},()=>1.1/16);assert.equal(three.active,0);
   const copy=createGame(['A','B','C','D'],true,()=>0);copy.active=2;copy.players[2].augments=['copy'];copy.players[2].copies=3;copy.players[3].lastValue=4;copy.players[1].lastValue=2;
   assert.equal(copyOption(copy).from,3);
+});
+// ---------- 앱 엔진과 맞춘 규칙 수정 ----------
+// Every augment a draft reroll can show seat 0, found by sweeping the random draw so each one comes up first at least once.
+function offerable(owned,setup){
+  const seen=new Set();
+  for(let k=0;k<300;k++){const s=fresh();s.players[0].augments=[...owned];setup?.(s);s.phase='augment';s.offers=[];s.players[0].draftRerolls=1;act(s,{type:'draftReroll'},()=>(k+.5)/300);for(const id of s.offers)seen.add(id);}
+  return seen;
+}
+test('히히 똥: 빽도로 똥 칸에 멈춰도 덫처럼 대기로 가지 않고 똥은 그대로 남는다',()=>{
+  const s=fresh();put(s,0,0,lane(4));s.traps=[{node:'o3',owner:1,kind:'poop'}];pending(s,-1);move(s);
+  assert.equal(position(s.players[0].tokens[0]),'o3');assert.deepEqual(s.traps,[{node:'o3',owner:1,kind:'poop'}]);
+  // A 덫 laid by 밤길 조심해 has no kind and still sends the piece home.
+  const trap=fresh();put(trap,0,0,lane(4));trap.traps=[{node:'o3',owner:1}];pending(trap,-1);move(trap);
+  assert.equal(position(trap.players[0].tokens[0]),'home');assert.deepEqual(trap.traps,[]);
+});
+test('공유 드래프트: 선이 아닌 자리의 징크스·잠깐!·도파민·김첨지는 그 사람의 다음 턴부터 센다',()=>{
+  const s=createGame(['A','B','C'],true,()=>0);s.players[0].turn=2;s.players[1].turn=4;s.players[2].turn=4;s.active=2;
+  put(s,0,0,lane(3));put(s,1,0,lane(6));act(s,{type:'roll'},()=>1.1/16);
+  assert.equal(s.phase,'draft');assert.equal(s.players[0].turn,3);assert.equal(s.players[1].turn,4);
+  s.draft[0].offers=['dopamine','tower','line'];s.draft[1].offers=['kim','tower','line'];s.draft[2].offers=['wait','tower','line'];
+  act(s,{type:'augment',id:'dopamine',player:0},fixed);assert.equal(s.players[0].dopamineStart,3);
+  act(s,{type:'augment',id:'kim',player:1},fixed);assert.equal(s.players[1].kimToken,0);assert.equal(s.players[1].kimUntil,10);
+  // 잠깐! holds B's leading piece for B's next two turns (5 and 6), not just one.
+  act(s,{type:'augment',id:'wait',player:2},fixed);assert.equal(s.players[1].tokens[0].frozenUntil,6);
+  const two=createGame(['A','B'],true,()=>0);two.players[0].turn=2;two.active=1;act(two,{type:'roll'},()=>1.1/16);assert.equal(two.phase,'draft');
+  two.draft[0].offers=['jinx','tower','line'];two.draft[1].offers=['jinx','tower','line'];
+  act(two,{type:'augment',id:'jinx',player:0},fixed);assert.equal(two.players[1].jinxUntil,3);
+  act(two,{type:'augment',id:'jinx',player:1},fixed);assert.equal(two.players[0].jinxUntil,5);
+});
+test('도파민 남은 턴은 시작 전이어도 7턴을 넘지 않는다',()=>{
+  const s=fresh(),p=s.players[0];p.augments=['dopamine'];p.dopamineStart=4;p.turn=2;assert.equal(dopamineTurnsLeft(p),7);
+  p.turn=6;assert.equal(dopamineTurnsLeft(p),5);
+});
+test('등가교환: 다른 증강이 가리키는 말은 남기고, 번호가 바뀌면 마라토너·선봉장·김첨지·영역 전개·화톳불이 따라간다',()=>{
+  const s=fresh(),p=s.players[0];put(s,0,1,'o3');put(s,0,2,lane(5));
+  p.marathon=3;p.vanguard=2;p.domain={token:1,node:'o3',until:9};p.bonfire={node:'o5',path:lane(5),ids:[2]};
+  pick(s,'trade');
+  assert.deepEqual(p.tokens.map(position),['o3','o5','home']);assert.deepEqual(p.tokens.map(t=>t.id),[0,1,2]);
+  assert.equal(p.marathon,2);assert.equal(p.vanguard,1);assert.equal(p.domain.token,0);assert.deepEqual(p.bonfire.ids,[1]);
+  // When every piece is named, the one that goes takes its domain and bonfire with it.
+  const all=fresh(),q=all.players[0];for(let i=0;i<4;i++)put(all,0,i,lane(i+1));
+  q.domain={token:0,node:'o1',until:9};q.bonfire={node:'o1',path:['o1'],ids:[0]};q.kimToken=1;q.vanguard=2;q.marathon=3;
+  pick(all,'trade');
+  assert.deepEqual(q.tokens.map(position),['o2','o3','o4']);assert.equal(q.domain,null);assert.equal(q.bonfire,null);
+  assert.equal(q.kimToken,0);assert.equal(q.vanguard,1);assert.equal(q.marathon,2);
+});
+test('사단 합체·일렬횡대: 말이 3개면 이길 수 없고, 5개면 나머지 하나는 어디 있어도 된다',()=>{
+  const three=fresh();three.players[0].augments=['tower'];three.players[0].tokens.pop();for(let i=0;i<3;i++)put(three,0,i,'c');checkWin(three,0);assert.equal(three.winner,null);
+  const five=fresh();pick(five,'bundle');five.players[0].augments.push('tower');for(let i=0;i<4;i++)put(five,0,i,'c');checkWin(five,0);
+  assert.equal(five.winner,0);assert.equal(five.winReason,'사단 합체 · 말 4개 업기');
+  for(const [fifth,wins] of [['home',true],['o9',true],['o2',false]]){
+    const l=fresh();pick(l,'bundle');l.players[0].augments.push('line');for(let i=0;i<4;i++)put(l,0,i,'o'+(i+1));if(fifth!=='home')put(l,0,4,fifth);
+    checkWin(l,0);assert.equal(l.winner,wins?0:null,fifth);
+  }
+  const line3=fresh();line3.players[0].augments=['line'];line3.players[0].tokens.pop();for(let i=0;i<3;i++)put(line3,0,i,'o'+(i+1));checkWin(line3,0);assert.equal(line3.winner,null);
+});
+test('내 손으로 쓰러뜨린 내 말도 죽은 말: 영혼·보호막·묶임이 사라지고 다시 출발이 적용된다',()=>{
+  const red=fresh();red.players[0].augments=['comeback'];put(red,0,0,[...lane(5),'a1']);Object.assign(red.players[0].tokens[0],{soul:true,shielded:true});pick(red,'redbutton');
+  const t=red.players[0].tokens[0];assert.equal(position(t),'home');assert.equal(t.returning,true);assert.equal(t.soul,false);assert.equal(t.shielded,false);
+  pending(red,1);assert.equal(legalMoves(red).find(m=>m.token===0).steps,3);
+  const sac=fresh();pick(sac,'sacrifice');pick(sac,'domain');put(sac,0,0,'o3');put(sac,0,1,'o5');act(sac,{type:'domain',token:0},fixed);
+  act(sac,{type:'sacrifice',token:0},fixed);assert.equal(sac.players[0].tokens[0].returning,true);assert.equal(sac.players[0].domain,null);assert.match(sac.log.join('\n'),/영역 전개가 깨졌습니다/);
+  const combo=fresh();pick(combo,'combo');for(const id of [0,1,2])put(combo,0,id,lane(4));put(combo,0,3,'o8');combo.players[0].tokens[3].frozenUntil=9;act(combo,{type:'combo',token:0},fixed);
+  assert.equal(combo.players[0].tokens[3].returning,true);assert.equal(combo.players[0].tokens[3].frozenUntil,0);
+  const cup=fresh();pick(cup,'chalice');put(cup,0,0,'o3');act(cup,{type:'chalice'},fixed);act(cup,{type:'roll'},()=>0);assert.equal(cup.players[0].tokens[0].returning,true);
+  const dance=fresh();pick(dance,'lastdance');put(dance,0,0,'o1');put(dance,0,1,'o9');act(dance,{type:'lastdance'},fixed);pending(dance,2);move(dance);assert.equal(dance.players[0].tokens[1].returning,true);
+  const eat=fresh();pick(eat,'cannibal');put(eat,0,0,'o1');put(eat,0,1,'o3');eat.players[0].tokens[1].soul=true;pending(eat,2);move(eat);
+  assert.equal(eat.players[0].tokens[1].returning,true);assert.equal(eat.players[0].tokens[1].soul,false);
+  const miss=fresh();put(miss,0,0,'o1');miss.players[0].tokens[0].shielded=true;put(miss,1,0,'o4');miss.phase='flick';act(miss,{type:'flick',token:0,pullX:-FLICK_MAX_PULL,pullY:0});
+  assert.equal(miss.flick.outcome,'miss');assert.equal(miss.players[0].tokens[0].returning,true);assert.equal(miss.players[0].tokens[0].shielded,false);
+});
+test('덫·파티 함정은 증강처럼 죽인다: 다시 출발이 적용되고, 보호막·평화 협정이 막으며 죽은 수를 알린다',()=>{
+  const s=fresh();s.players[0].augments=['comeback'];s.traps=[{node:'o3',owner:1}];put(s,0,0,'o1');pending(s,2);move(s);
+  assert.equal(position(s.players[0].tokens[0]),'home');assert.equal(s.players[0].tokens[0].returning,true);assert.deepEqual(s.traps,[]);assert.match(s.log.join('\n'),/덫! 청의 말 1개가 대기로/);
+  s.active=0;pending(s,1);assert.equal(legalMoves(s).find(m=>m.token===0).steps,3);
+  const shield=fresh();shield.traps=[{node:'o3',owner:1,kind:'party'}];put(shield,0,0,'o1');put(shield,0,1,'o1');shield.players[0].tokens[1].shielded=true;pending(shield,2);move(shield);
+  assert.equal(position(shield.players[0].tokens[0]),'home');assert.equal(position(shield.players[0].tokens[1]),'o3');assert.match(shield.log.join('\n'),/파티 함정! 청의 말 1개가 대기로/);
+  const peace=fresh();peace.players[1].augments=['peace'];peace.traps=[{node:'o3',owner:1}];put(peace,0,0,'o1');pending(peace,2);move(peace);
+  assert.equal(position(peace.players[0].tokens[0]),'o3');assert.deepEqual(peace.traps,[]);
+});
+test('메아리의 형상: 차례를 건너뛴 다음 사람도 두 번 연달아 한다',()=>{
+  const s=fresh();pick(s,'echo');s.players[0].skip=1;
+  act(s,{type:'roll'},()=>1.1/16);assert.equal(s.active,1);assert.equal(s.players[1].turn,1);
+  act(s,{type:'roll'},()=>1.1/16);assert.equal(s.active,1);assert.equal(s.players[1].turn,2);
+  act(s,{type:'roll'},()=>1.1/16);assert.equal(s.active,0);
+});
+test('독이 든 성배: 한 번 더 생각해로 다시 던진 모도 말을 쓰러뜨리고 턴을 끝내며 추가 던지기를 주지 않는다',()=>{
+  const s=fresh();s.players[0].augments=['chalice','reroll'];put(s,0,0,'o3');act(s,{type:'chalice'},fixed);
+  s.pending=[{id:1,value:2}];s.nextId=2;act(s,{type:'reroll',result:1},()=>0);
+  assert.equal(position(s.players[0].tokens[0]),'home');assert.equal(s.players[0].tokens[0].returning,true);assert.equal(s.lastRoll.value,5);assert.equal(s.lastRoll.extra,0);assert.equal(s.active,1);
+  const roll=fresh();pick(roll,'chalice');put(roll,0,0,'o3');act(roll,{type:'chalice'},fixed);act(roll,{type:'roll'},()=>0);assert.equal(roll.lastRoll.extra,0);assert.equal(roll.active,1);
+});
+test('역전 찬스: 4개를 하나씩 받아 서로 못 가지는 증강은 함께 받지 않고, 남은 게 없으면 멈춘다',()=>{
+  const pairs=[['hand','dual'],['hand','forward'],['hand','lucky7'],['copy','dual'],['copy','forward'],['loner','lucky7'],['choice','dual'],['choice','banchan'],['choice','moordo'],['moordo','banchan'],['moordo','trade'],['moordo','bundle'],['moordo','excess'],['moordo','dual'],['banchan','trade'],['banchan','bundle'],['banchan','excess'],['banchan','dual'],['trade','bundle'],['trade','excess'],['bundle','excess'],['trade','tower'],['trade','line'],...['recruit','piggy','bonfire','insurance','friend'].map(x=>['cannibal',x])];
+  for(let seed=1;seed<=200;seed++){
+    let n=seed;const rng=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
+    const s=fresh();s.phase='augment';s.offers=['chance'];act(s,{type:'augment',id:'chance'},rng);const held=s.players[0].augments;
+    assert.equal(held.length,5);for(const [a,b] of pairs)assert.ok(!(held.includes(a)&&held.includes(b)),`seed ${seed}: ${a}+${b}`);
+  }
+  const few=fresh();few.players[0].augments=AUGMENTS.map(a=>a.id).filter(id=>!['chance','stride','solo'].includes(id));pick(few,'chance');
+  assert.ok(few.players[0].augments.includes('stride'));assert.ok(few.players[0].augments.includes('solo'));assert.equal(few.players[0].augments.length,AUGMENTS.length);
+  assert.match(few.log.join('\n'),/역전 찬스! 세 번째 큰 걸음 · 나 홀로 산책|역전 찬스! 나 홀로 산책 · 세 번째 큰 걸음/);
+});
+test('암살자의 영혼: 업힌 묶음에 넣은 영혼은 한 번 발동하면 묶음 전체에서 사라진다',()=>{
+  const s=fresh();s.active=1;pick(s,'assassin');put(s,1,0,'o3');put(s,1,1,'o3');act(s,{type:'assassin',token:0},fixed);
+  assert.ok(s.players[1].tokens.slice(0,2).every(t=>t.soul));
+  s.active=0;put(s,0,0,'o1');pending(s,4);move(s);
+  assert.equal(position(s.players[0].tokens[0]),'home');assert.ok(s.players[1].tokens.every(t=>!t.soul));
+  s.active=0;put(s,0,1,'o1');pending(s,4);move(s,1);assert.equal(position(s.players[0].tokens[1]),'o5');
+});
+test('서로 못 가지는 증강과 사신은 증강 선택지에 나오지 않는다',()=>{
+  const all=offerable([]);
+  for(const id of ['dual','forward','lucky7','tower','line','trade','bundle','excess','recruit','piggy','bonfire','insurance','friend','reaper','hand','copy','loner','cannibal','moordo','banchan'])assert.ok(all.has(id),id);
+  const banned={hand:['dual','forward','lucky7'],dual:['hand','copy','choice','moordo','banchan'],copy:['dual','forward'],forward:['hand','copy'],loner:['lucky7'],lucky7:['hand','loner'],
+    cannibal:['recruit','piggy','bonfire','insurance','friend'],recruit:['cannibal'],piggy:['cannibal'],bonfire:['cannibal'],insurance:['cannibal'],friend:['cannibal'],
+    moordo:['trade','bundle','excess','dual','banchan','choice'],banchan:['trade','bundle','excess','dual','moordo','choice'],trade:['tower','line','moordo','banchan','bundle','excess'],tower:['trade'],line:['trade']};
+  for(const [owned,ids] of Object.entries(banned)){const seen=offerable([owned]);for(const id of ids)assert.ok(!seen.has(id),`${owned} → ${id}`);}
+  // Another player's reaper keeps it off the table for everyone.
+  assert.ok(!offerable([],s=>{s.players[1].augments=['reaper'];}).has('reaper'));
+});
+test('프렌드 실드·실손보험·화톳불: 떠나는 공격 말은 물러날 칸·3번 칸·화톳불 칸을 막지 않는다',()=>{
+  const friend=fresh();friend.players[1].augments=['friend'];put(friend,1,0,lane(4));put(friend,1,1,lane(4));put(friend,0,0,lane(3));pending(friend,1);move(friend);
+  assert.equal(position(friend.players[1].tokens[0]),'home');assert.equal(position(friend.players[1].tokens[1]),'o3');assert.equal(position(friend.players[0].tokens[0]),'o4');
+  const ins=fresh();ins.active=1;pick(ins,'insurance');ins.active=0;put(ins,0,0,lane(3));put(ins,1,0,lane(5));pending(ins,2);move(ins);
+  assert.equal(position(ins.players[1].tokens[0]),'o3');assert.equal(ins.players[1].insurance,1);assert.equal(position(ins.players[0].tokens[0]),'o5');
+  const fire=fresh();fire.players[1].bonfire={node:'o3',path:lane(3),ids:[0]};put(fire,1,0,lane(5));put(fire,0,0,lane(3));pending(fire,2);move(fire);
+  assert.equal(position(fire.players[1].tokens[0]),'o3');assert.equal(fire.players[1].bonfire,null);assert.equal(position(fire.players[0].tokens[0]),'o5');
+  const flick=fresh();flick.active=1;pick(flick,'insurance');flick.active=0;put(flick,0,0,lane(3));put(flick,1,0,lane(4));flick.phase='flick';act(flick,{type:'flick',token:0,pullX:0,pullY:FLICK_MAX_PULL});
+  assert.equal(flick.flick.outcome,'hit');assert.equal(position(flick.players[1].tokens[0]),'o3');assert.equal(position(flick.players[0].tokens[0]),'o4');
+  const travel=fresh();pick(travel,'timetravel');travel.players[1].augments=['insurance'];travel.players[1].insurance=2;put(travel,0,0,lane(3));put(travel,1,0,lane(2));act(travel,{type:'timetravel',token:0,steps:1},fixed);
+  assert.equal(position(travel.players[1].tokens[0]),'o3');assert.equal(position(travel.players[0].tokens[0]),'o2');
+});
+test('잠깐!·영역 전개로 묶인 말은 알까기·시간 여행·8톤 트럭에 쓰이지 않고 비켜 비켜!에 밀리지 않는다',()=>{
+  const s=fresh();put(s,0,0,'o1');s.players[0].tokens[0].frozenUntil=5;put(s,1,0,'o4');s.phase='flick';const before=structuredClone(s);
+  assert.ok(isFrozen(s.players[0],s.players[0].tokens[0]));
+  assert.throws(()=>act(s,{type:'flick',token:0,pullX:0,pullY:FLICK_MAX_PULL}),/묶여 있는 말은 쏠 수 없습니다/);assert.deepEqual(s,before);
+  // The bot aims with a free group instead.
+  put(s,0,1,'o2');assert.equal(botAction(s,fixed).token,1);
+  for(const [held,phase] of [[true,'roll'],[false,'flick']]){
+    const f=fresh();f.players[0].augments=['flick'];f.players[0].turn=3;put(f,0,0,'o3');if(held)f.players[0].domain={token:0,node:'o3',until:9};put(f,1,0,'o7');nextTurnOf0(f);
+    assert.equal(f.players[0].turn,4);assert.equal(f.phase,phase);
+  }
+  const skill=fresh();pick(skill,'timetravel');pick(skill,'truck');put(skill,0,0,lane(4));put(skill,0,1,lane(4));put(skill,1,0,'o9');
+  const types=()=>skillActions(skill,0).map(o=>o.action?.type);
+  assert.ok(types().includes('timetravel'));assert.ok(types().includes('truck'));
+  skill.players[0].tokens[1].frozenUntil=5;assert.ok(!types().includes('timetravel'));assert.ok(!types().includes('truck'));
+  const shove=fresh();pick(shove,'shove');put(shove,0,0,'o2');put(shove,1,0,lane(5));shove.players[1].tokens[0].frozenUntil=5;pending(shove,2);move(shove);
+  assert.equal(position(shove.players[1].tokens[0]),'o5');
+});
+test('이도류: 한 번 던진 두 결과가 연출용 기록에 모두 남는다',()=>{
+  const seq=[3.1/16,7.1/16];let k=0;const s=rollWith('dual',()=>seq[k++%2]);
+  assert.deepEqual(s.pending.map(r=>r.value),[2,3]);assert.equal(s.lastRoll.value,2);assert.equal(s.lastRoll.second,3);
+  const mo=rollWith('dual',0);assert.equal(mo.lastRoll.value,1);assert.equal(mo.lastRoll.second,1);
+  assert.ok(!('second' in rollWith('forward',.5).lastRoll));
+});
+test('슬쩍!: 결과를 빽도 ↔ 도 ↔ 개 ↔ 걸 ↔ 윷 ↔ 모 사다리에서 한 칸 올리거나 내린다',()=>{
+  const options=(value,backdo=true)=>{const s=createGame(['청','홍'],backdo,fixed);pick(s,'sneak');pending(s,value);return skillActions(s).filter(o=>o.id==='sneak').map(o=>o.action.value);};
+  assert.deepEqual(options(-1),[1]);assert.deepEqual(options(1),[-1,2]);assert.deepEqual(options(3),[2,4]);assert.deepEqual(options(4),[3,5]);assert.deepEqual(options(5),[4]);
+  assert.deepEqual(options(1,false),[2]);
+  const s=fresh();pick(s,'sneak');pending(s,5);act(s,{type:'sneak',result:1,value:4},fixed);assert.equal(s.pending[0].value,4);
+  assert.throws(()=>act(s,{type:'sneak',result:1,value:1},fixed));
 });

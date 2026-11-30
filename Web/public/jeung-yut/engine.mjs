@@ -9,7 +9,7 @@ export const AUGMENTS = [
   { id:'stride', icon:'⇉', name:'세 번째 큰 걸음', tier:'silver', kind:'기동', desc:'내 3·6·9…번째 턴의 첫 전진 이동 거리가 1칸 늘어납니다.' },
   { id:'hunter', icon:'⌖', name:'추격 본능', tier:'gold', kind:'공격', desc:'잡기에 성공할 때마다 다음 전진 이동 거리가 1칸 늘어납니다. 누적은 최대 2칸입니다.' },
   { id:'solo', icon:'♟', name:'나 홀로 산책', tier:'silver', kind:'기동', desc:'업지 않은 말 하나를 도로 움직이면 1칸 더 갑니다.' },
-  { id:'comeback', icon:'⤴', name:'다시 출발', tier:'silver', kind:'재기', desc:'잡혔던 말은 대기에서 다시 출발할 때 딱 한 번 2칸 더 갑니다.' },
+  { id:'comeback', icon:'⤴', name:'다시 출발', tier:'silver', kind:'재기', desc:'어떤 이유로든 죽어서 대기로 돌아간 말은 다시 출발할 때 딱 한 번 2칸 더 갑니다.' },
   { id:'forward', icon:'↑', name:'앞으로만', tier:'silver', kind:'안정', desc:'내 빽도 결과가 모두 도로 바뀝니다.' },
   { id:'finish', icon:'⚑', name:'완주의 기세', tier:'gold', kind:'연계', desc:'말을 완주시키면 추가 던지기 1회를 얻습니다. 한 턴에 한 번 발동합니다.' },
   { id:'dopamine', icon:'↟', name:'도파민장아찌', tier:'gold', kind:'선불 쾌감', desc:'선택한 턴부터 내 7턴 동안 전진 이동 +1칸, 이후 10턴 동안 −1칸입니다. 상대 잡기·내 말 완주 한 번마다 디버프가 1턴 줄어듭니다. 버프 중 성공도 미리 차감하며, 디버프 종료 후 정상 이동합니다. 빽도는 그대로입니다.' },
@@ -45,7 +45,7 @@ export const AUGMENTS = [
   { id:'reaper', icon:'☠', name:'사신', tier:'prism', kind:'소환', desc:'고르는 순간 중앙에 죽지 않는 사신을 부릅니다. 내 차례가 시작될 때마다 사신이 가장 가까운 상대 말 쪽으로 1칸 움직이고, 도착한 칸의 상대 말을 대기로 보냅니다.' },
   { id:'backcow', icon:'♉', name:'소 뒷걸음질', tier:'prism', kind:'특수 승리', desc:'빽도로 상대의 1번 말을 잡으면 즉시 승리합니다.' },
   { id:'hand', icon:'☜', name:'손은 눈보다 빠르다', tier:'gold', kind:'조작', desc:'판당 1회, 던지기 대신 원하는 결과(빽도~모)를 냅니다. 윷·모면 한 번 더 던집니다.' },
-  { id:'sneak', icon:'↺', name:'슬쩍!', tier:'silver', kind:'조작', desc:'판당 2회, 아직 쓰지 않은 내 결과 하나의 윷가락 한 개를 뒤집어 한 단계 바꿉니다(예: 걸 → 개 또는 윷).' },
+  { id:'sneak', icon:'↺', name:'슬쩍!', tier:'silver', kind:'조작', desc:'판당 2회, 아직 쓰지 않은 내 결과 하나를 한 단계 올리거나 내립니다(빽도 ↔ 도 ↔ 개 ↔ 걸 ↔ 윷 ↔ 모).' },
   { id:'timetravel', icon:'⌛', name:'시간 여행', tier:'silver', kind:'이동', desc:'판당 1회, 판 위 내 말뭉치를 지나온 길로 1~3칸 되돌립니다. 도착한 칸의 상대 말은 잡습니다.' },
   { id:'score', icon:'♫', name:'악보가 완성되었다!', tier:'prism', kind:'특수 승리', desc:'이번 판에서 내가 빽도·도·개·걸·윷·모를 모두 한 번 이상 던져 내면 즉시 승리합니다.' },
   { id:'assassin', icon:'†', name:'암살자의 영혼', tier:'gold', kind:'함정', desc:'판당 2회, 판 위 내 말뭉치에 영혼을 넣습니다. 그 말을 지나쳐 가는 상대 말뭉치는 대기로 돌아가고 영혼은 사라집니다.' },
@@ -110,8 +110,12 @@ export const position=t=>t.done?'finish':t.path.at(-1)??'home';
 export const has=(s,p,id)=>s.players[p].augments.includes(id);
 export const label=n=>({'-1':'빽도',0:'꽝',1:'도',2:'개',3:'걸',4:'윷',5:'모'})[n];
 const player=name=>({name,turn:0,tokens:Array.from({length:4},(_,id)=>({id,path:[],done:false,returning:false})),augments:[],shields:0,immunity:0,dopamineStart:null,dopamineRelief:0,recruitUsed:false,boost:0,lastValue:null,trapTurn:0,jinxUntil:0,copies:0,swapUsed:false,quakeUsed:false,insurance:0,rerolled:false,draftRerolls:1,strideUsed:false,finishUsed:false});
+// Whose turn is being played: during the shared draft that is the first player, even while another seat picks as the active one.
+const turnHolder=s=>s.phase==='draft'?(s.first??s.active):s.active;
+// The turn that counts as "now" for seat i: the one being played, or else that seat's next turn.
+const turnNow=(s,i)=>s.players[i].turn+(i===turnHolder(s)?0:1);
 export function dopamineTurnsLeft(p) {
-  return p.augments.includes('dopamine')&&Number.isInteger(p.dopamineStart)?Math.max(0,7-(p.turn-p.dopamineStart)):0;
+  return p.augments.includes('dopamine')&&Number.isInteger(p.dopamineStart)?Math.min(7,Math.max(0,7-(p.turn-p.dopamineStart))):0;
 }
 export function dopamineDebuffTurnsLeft(p) {
   if(!p.augments.includes('dopamine')||!Number.isInteger(p.dopamineStart))return 0;
@@ -132,11 +136,24 @@ export function createGame(names=['플레이어 1','플레이어 2'],backdo=true
 }
 function note(s,msg) {s.log.unshift(msg);s.log=s.log.slice(0,40);}
 function sample(pool,n,rng) {const a=[...pool],out=[];while(out.length<n&&a.length)out.push(a.splice(Math.floor(rng()*a.length),1)[0]);return out;}
-const exclusive=[['choice','banchan','moordo'],['choice','dual'],['trade','bundle','excess']];
+// Augments in one set are never offered to a player who holds another from it, because one would override or break the other.
+const exclusive=[
+  ['choice','banchan','moordo'],['choice','dual'],['trade','bundle','excess'],
+  // Throw rules that replace the sticks, or turn 모 into 도.
+  ['moordo','banchan','trade','bundle','excess'],['dual','moordo','banchan'],
+  // A picked result would skip 이도류 · 앞으로만, or hand 777 a sure win.
+  ['hand','dual'],['hand','forward'],['hand','lucky7'],['copy','dual'],['copy','forward'],['loner','lucky7'],
+  // Ways of stacking my own pieces that 카니발리즘 forbids.
+  ['cannibal','recruit'],['cannibal','piggy'],['cannibal','bonfire'],['cannibal','insurance'],['cannibal','friend'],
+  // Three pieces can never make four.
+  ['trade','tower'],['trade','line'],
+];
 function availableAugments(s) {
   const p=s.players[s.active];
   return AUGMENTS.filter(a=>!has(s,s.active,a.id)&&!exclusive.some(set=>set.includes(a.id)&&set.some(other=>other!==a.id&&has(s,s.active,other)))
-    &&!(a.id==='score'&&!s.backdo)&&!(a.id==='marathon'&&!p.tokens.some(t=>position(t)==='home')));
+    &&!(a.id==='score'&&!s.backdo)&&!(a.id==='marathon'&&!p.tokens.some(t=>position(t)==='home'))
+    // The board holds one reaper.
+    &&!(a.id==='reaper'&&s.players.some(q=>q.augments.includes('reaper'))));
 }
 // Runs fn as if seat i were the active player, so augment code written for "my turn" works during the shared draft.
 function as(s,i,fn) {const previous=s.active;s.active=i;try{return fn();}finally{s.active=previous;}}
@@ -192,7 +209,8 @@ function draftAct(s,action,rng) {
 // Every draft comes with its own reroll; an unused one does not carry over.
 function draft(s,rng) {s.players[s.active].draftRerolls=1;s.offers=sample(availableAugments(s).map(a=>a.id),3,rng);s.phase='augment';}
 function beginTurn(s,rng) {
-  for(let guard=0;(s.players[s.active].skip??0)>0&&guard<12;guard++){const q=s.players[s.active];q.skip--;note(s,`${q.name} · 차례를 건너뜁니다.`);s.active=nextSeat(s,s.active);s.round++;}
+  // The next seat starts its own pair of 메아리 turns, so it does not lose its second one.
+  for(let guard=0;(s.players[s.active].skip??0)>0&&guard<12;guard++){const q=s.players[s.active];q.skip--;note(s,`${q.name} · 차례를 건너뜁니다.`);s.active=nextSeat(s,s.active);s.round++;s.echoRepeat=false;}
   const p=s.players[s.active];p.turn++;p.rerolled=false;p.strideUsed=false;p.finishUsed=false;p.turnValues=[];s.throws=1;s.pending=[];s.flick=null;
   note(s,`${p.name} · ${p.turn}번째 턴`);
   startOfTurn(s);
@@ -232,7 +250,7 @@ function moveReaper(s) {
 }
 function afterDraft(s) {
   const p=s.active;
-  s.phase=has(s,p,'flick')&&s.players[p].turn%4===0&&s.players[p].tokens.some(t=>NODES[position(t)])&&s.players.some((other,i)=>i!==p&&other.tokens.some(t=>NODES[position(t)]))?'flick':'roll';
+  s.phase=has(s,p,'flick')&&s.players[p].turn%4===0&&s.players[p].tokens.some(t=>NODES[position(t)]&&!group(s,p,t.id).some(x=>frozen(s.players[p],x)))&&s.players.some((other,i)=>i!==p&&other.tokens.some(t=>NODES[position(t)]))?'flick':'roll';
 }
 function win(s,p,reason) {s.winner=p;s.winReason=reason;s.phase='won';note(s,`${s.players[p].name} 승리! ${reason}`);}
 export function checkWin(s,p) {
@@ -248,9 +266,10 @@ export function checkWin(s,p) {
   if(has(s,p,'kim')&&player.kimDoneTurn&&player.kimDoneTurn<=player.kimUntil)return win(s,p,'김첨지 · 6턴 안에 완주');
   const board=s.players.flatMap((x,i)=>x.tokens.filter(t=>NODES[position(t)]).map(t=>({i,node:position(t)})));
   if(has(s,p,'alone')&&board.length>1&&board.every(x=>x.i===p&&x.node===board[0].node))return win(s,p,'천상천하 유아독존');
-  const pos=tokens.map(position);
-  if(has(s,p,'tower')&&NODES[pos[0]]&&pos.every(x=>x===pos[0]))return win(s,p,`사단 합체 · 말 ${tokens.length}개 업기`);
-  if(has(s,p,'line')&&new Set(pos).size===4&&pos.every(x=>NODES[x])&&LINES.some(l=>l.some((_,i)=>i+4<=l.length&&l.slice(i,i+4).every(x=>pos.includes(x)))))return win(s,p,'일렬횡대 · 연속 4칸');
+  // Four of my pieces, however many I hold (짐덩이와 복덩이 has a fifth that may be anywhere).
+  const pos=tokens.map(position).filter(x=>NODES[x]),count=node=>pos.filter(x=>x===node).length;
+  if(has(s,p,'tower')&&pos.some(x=>count(x)>=4))return win(s,p,'사단 합체 · 말 4개 업기');
+  if(has(s,p,'line')&&LINES.some(l=>l.some((_,i)=>i+4<=l.length&&l.slice(i,i+4).every(x=>count(x)===1))))return win(s,p,'일렬횡대 · 연속 4칸');
 }
 function rolledValue(s,rng) {
   if(has(s,s.active,'moordo'))return rng()<.25?(jinxed(s.players[s.active])?3:5):1;
@@ -330,7 +349,8 @@ export function recruitOptions(s) {
   const reserves=p.tokens.filter(t=>position(t)==='home'),runners=p.tokens.filter(t=>NODES[position(t)]);
   return reserves.flatMap(reserve=>runners.map(target=>({reserve:reserve.id,target:target.id})));
 }
-const occupant=(s,node)=>s.players.findIndex(p=>p.tokens.some(t=>position(t)===node));
+// Who stands on node, leaving out the pieces in `moving` (an attacker that is about to leave its square).
+const occupant=(s,node,moving=null)=>s.players.findIndex(p=>p.tokens.some(t=>position(t)===node&&!moving?.includes(t)));
 const finished=p=>p.tokens.filter(t=>t.done).length;
 const myTurnPhase=s=>s.winner===null&&['roll','move'].includes(s.phase);
 export function trapOptions(s) {
@@ -363,13 +383,15 @@ function jinxTarget(s) {
   return s.players.map((p,i)=>i).filter(i=>i!==s.active).sort((a,b)=>progress(s.players[b])-progress(s.players[a]))[0];
 }
 function applyJinx(s,target) {
-  const victim=s.players[target];victim.jinxUntil=victim.turn+3;
+  const victim=s.players[target];victim.jinxUntil=turnNow(s,target)+2;
   note(s,`${s.players[s.active].name}의 징크스! ${victim.name}은 다음 3턴 동안 윷·모가 걸로 바뀝니다.`);
 }
 function shove(s,moved) {
   const ahead=position(walk(moved,1));if(!NODES[ahead])return;
   const victim=occupant(s,ahead);if(victim<0||victim===s.active)return;
   const tokens=s.players[victim].tokens.filter(t=>position(t)===ahead);if(tokens[0].path.length<3)return;
+  // A held piece (잠깐! · 영역 전개) stays put.
+  if(tokens.some(t=>frozen(s.players[victim],t)))return;
   const back=walk(walk(tokens[0],-1),-1),at=occupant(s,position(back));if(at!==-1&&at!==victim)return;
   for(const t of tokens)t.path=[...back.path];
   note(s,`${s.players[s.active].name}: “비켜 비켜!” ${s.players[victim].name}의 말 ${tokens.length}개를 2칸 뒤로 밀었습니다.`);
@@ -377,7 +399,7 @@ function shove(s,moved) {
 function gainAugment(s,id,rng) {
   const p=s.players[s.active];
   p.augments.push(id);if(id==='shield')p.shields=2;
-  if(id==='dopamine'){p.dopamineStart=p.turn;p.dopamineRelief=0;}
+  if(id==='dopamine'){p.dopamineStart=turnNow(s,s.active);p.dopamineRelief=0;}
   if(id==='aunt')p.immunity=3;
   if(id==='recruit')p.recruitUsed=false;
   if(id==='copy')p.copies=3;
@@ -393,20 +415,21 @@ function startAugment(s,id,rng) {
   if(id==='marathon'){const t=p.tokens.filter(x=>position(x)==='home').at(-1);if(t){p.marathon=t.id;note(s,`${p.name}의 ${t.id+1}번 말이 마라토너가 됐습니다.`);}}
   if(id==='redbutton') {
     let n=0;
-    s.players.forEach((q,j)=>{const tokens=q.tokens.filter(t=>DIAGONAL.includes(position(t)));if(!tokens.length)return;if(j===s.active){for(const t of tokens){t.path=[];t.returning=true;}n+=tokens.length;}else n+=bury(s,s.active,j,tokens);});
+    s.players.forEach((q,j)=>{const tokens=q.tokens.filter(t=>DIAGONAL.includes(position(t)));if(!tokens.length)return;if(j===s.active){fall(s,j,tokens);n+=tokens.length;}else n+=bury(s,s.active,j,tokens);});
     note(s,`${p.name}: 크고 빨간 버튼을 눌렀습니다! 지름길의 말 ${n}개가 쓰러졌습니다.`);
   }
   if(id==='nme'){const others=s.players.map((_,j)=>j).filter(j=>j!==s.active),j=others[Math.floor(rng()*others.length)];const n=bury(s,s.active,j,s.players[j].tokens.filter(onBoard));note(s,`${p.name}: “나만 아니면 돼~” ${s.players[j].name}의 말 ${n}개가 쓰러졌습니다.`);}
   if(id==='wait') {
     const runners=s.players.flatMap((q,j)=>j===s.active?[]:q.tokens.filter(onBoard).map(t=>({j,t}))).sort((a,b)=>b.t.path.length-a.t.path.length);
-    if(runners.length){const {j,t}=runners[0],q=s.players[j];for(const x of q.tokens.filter(x=>position(x)===position(t)))x.frozenUntil=q.turn+2;note(s,`${p.name}: “잠깐!” ${q.name}의 가장 앞선 말이 2턴 동안 묶였습니다.`);}
+    if(runners.length){const {j,t}=runners[0],q=s.players[j];for(const x of q.tokens.filter(x=>position(x)===position(t)))x.frozenUntil=turnNow(s,j)+1;note(s,`${p.name}: “잠깐!” ${q.name}의 가장 앞선 말이 2턴 동안 묶였습니다.`);}
   }
   if(id==='echo'){s.echo=true;s.echoRepeat=false;note(s,'메아리의 형상! 이제부터 모두 차례를 두 번씩 합니다.');}
   if(id==='poop'){const nodes=sample(freeNodes(s),3,rng);s.traps=[...(s.traps??[]),...nodes.map(node=>({node,owner:s.active,kind:'poop'}))];note(s,`${p.name}: 히히 똥! 판에 똥 3개`);}
   if(id==='reaper'){s.reaper={node:'c',owner:s.active};note(s,`${p.name}이(가) 중앙에 사신을 불렀습니다.`);}
   if(id==='chance') {
-    const extra=sample(availableAugments(s).map(a=>a.id).filter(x=>!['jinx','objection','chance'].includes(x)),4,rng);
-    for(const more of extra)gainAugment(s,more,rng);
+    // One at a time, so each pick rules out what it cannot be held with.
+    const extra=[];
+    for(let k=0;k<4;k++){const more=sample(availableAugments(s).map(a=>a.id).filter(x=>!['jinx','objection','chance'].includes(x)),1,rng);if(!more.length)break;extra.push(more[0]);gainAugment(s,more[0],rng);}
     note(s,`${p.name}의 역전 찬스! ${extra.map(x=>augmentOf(x).name).join(' · ')}`);
   }
   if(id==='piggy') {
@@ -416,7 +439,7 @@ function startAugment(s,id,rng) {
   if(id==='garlic'){p.garlic=sample(freeNodes(s).filter(node=>!p.tokens.some(t=>position(t)===node)),4,rng);note(s,`${p.name}의 마늘 4개가 판에 흩어졌습니다.`);}
   if(id==='kim') {
     const runner=p.tokens.filter(t=>!t.done).sort((a,b)=>b.path.length-a.path.length||a.id-b.id)[0];
-    if(runner){p.kimToken=runner.id;p.kimUntil=p.turn+5;note(s,`${p.name}의 ${runner.id+1}번 말이 김첨지가 됐습니다. ${p.kimUntil}번째 턴까지 완주하면 승리!`);}
+    if(runner){p.kimToken=runner.id;p.kimUntil=turnNow(s,s.active)+5;note(s,`${p.name}의 ${runner.id+1}번 말이 김첨지가 됐습니다. ${p.kimUntil}번째 턴까지 완주하면 승리!`);}
   }
   if(id==='party') {
     const nodes=sample(freeNodes(s),10,rng);
@@ -424,11 +447,15 @@ function startAugment(s,id,rng) {
     note(s,`${p.name}: “말이오? 파티!” 함정 6개와 보상 4개가 깔렸습니다.`);
   }
   if(id==='trade') {
-    // The piece left behind is a waiting one when possible; pieces are renumbered so their numbers stay their places.
-    const keep=t=>t.id===p.kimToken?1:0,gone=[...p.tokens].filter(t=>!t.done).sort((a,b)=>keep(a)-keep(b)||(position(a)==='home'?0:1)-(position(b)==='home'?0:1)||a.path.length-b.path.length||b.id-a.id)[0];
+    // The piece left behind is a waiting one when possible, never one another augment names; pieces are renumbered so their numbers
+    // stay their places, and everything that names a piece follows it.
+    const keep=t=>t.id===p.kimToken||t.id===p.marathon||t.id===p.vanguard||t.id===p.domain?.token||p.bonfire?.ids.includes(t.id)?1:0,gone=[...p.tokens].filter(t=>!t.done).sort((a,b)=>keep(a)-keep(b)||(position(a)==='home'?0:1)-(position(b)==='home'?0:1)||a.path.length-b.path.length||b.id-a.id)[0];
     if(gone) {
       p.tokens=p.tokens.filter(t=>t!==gone);
-      const renumber=new Map(p.tokens.map((t,i)=>[t.id,i]));if(Number.isInteger(p.kimToken))p.kimToken=renumber.get(p.kimToken);
+      const renumber=new Map(p.tokens.map((t,i)=>[t.id,i])),follow=id=>renumber.get(id)??null;
+      for(const key of ['kimToken','marathon','vanguard'])if(Number.isInteger(p[key]))p[key]=follow(p[key]);
+      if(p.domain){const kept=follow(p.domain.token);if(kept!==null)p.domain.token=kept;else p.domain=null;}
+      if(p.bonfire){p.bonfire.ids=p.bonfire.ids.map(follow).filter(x=>x!==null);if(!p.bonfire.ids.length)p.bonfire=null;}
       p.tokens.forEach((t,i)=>{t.id=i;});
     }
     p.sticks=3;note(s,`${p.name}: “등가교환!” 말 1개와 윷가락 1개를 내려놓았습니다.`);
@@ -439,6 +466,8 @@ const onBoard=t=>Boolean(NODES[position(t)]);
 const uses=(p,id)=>p.uses?.[id]??0;
 const vanguardOn=p=>Number.isInteger(p.vanguard)&&p.augments.includes('vanguard')&&p.tokens.some(t=>t.id===p.vanguard&&onBoard(t));
 const frozen=(p,t)=>(t.frozenUntil??0)>0&&t.frozenUntil>=p.turn||p.domain?.token===t.id;
+// Held by 잠깐! or 영역 전개; the page uses this to keep such a piece from being dragged for 알까기.
+export const isFrozen=(p,t)=>frozen(p,t);
 const peaceful=(s,a,b)=>a!==b&&(has(s,a,'peace')||has(s,b,'peace'));
 function peaceBlocks(s,i,node) {
   if(!NODES[node])return false;
@@ -455,7 +484,13 @@ function bury(s,killer,vi,tokens) {
   afterDeath(s,killer,vi,dead,null,true);
   return dead.length;
 }
-function afterDeath(s,killer,vi,dead,avoid,revive) {
+// My own pieces knocked down by my own doing (빨간 버튼 · 필살기 · 희생 · 성배 · 라스트 댄스 · 카니발리즘 · 알까기 빗나감): they still die like any other.
+function fall(s,vi,tokens) {
+  for(const t of tokens){t.path=[];t.done=false;t.returning=true;}
+  afterDeath(s,vi,vi,tokens,null,false);
+}
+// Every death ends up here: a dead piece loses its soul, shield and hold, and comes back with 다시 출발.
+function afterDeath(s,killer,vi,dead,avoid,revive,moving=null) {
   if(!dead.length)return;
   const victim=s.players[vi],k=s.players[killer];
   for(const t of dead){t.soul=false;t.shielded=false;t.frozenUntil=0;}
@@ -466,7 +501,7 @@ function afterDeath(s,killer,vi,dead,avoid,revive) {
   }
   if(victim.domain&&dead.some(t=>t.id===victim.domain.token)){victim.domain=null;note(s,`${victim.name}의 영역 전개가 깨졌습니다.`);}
   const fire=victim.bonfire,back=fire?dead.filter(t=>fire.ids.includes(t.id)):[];
-  if(revive&&back.length&&fire.node!==avoid&&[-1,vi].includes(occupant(s,fire.node))) {
+  if(revive&&back.length&&fire.node!==avoid&&[-1,vi].includes(occupant(s,fire.node,moving))) {
     for(const t of back){t.path=[...fire.path];t.returning=false;}
     victim.bonfire=null;note(s,`${victim.name}의 화톳불! 말 ${back.length}개가 부활했습니다.`);
   }
@@ -486,15 +521,20 @@ function addResult(s,value,thrown) {
   if(value===0){note(s,`${p.name} · 과유불급! 꽝`);return 0;}
   const extra=thrown?extraThrows(s,value):0;s.throws+=extra;
   s.pending.push({id:s.nextId++,value});
-  if(thrown&&value===5&&p.chaliceTurn===p.turn) {
-    const tokens=p.tokens.filter(onBoard);for(const t of tokens){t.path=[];t.returning=true;}
-    s.pending=[];s.throws=0;note(s,`${p.name} · 독이 든 성배! 모가 나와 판 위의 말 ${tokens.length}개가 쓰러졌습니다.`);
-  }
-  return extra;
+  return thrown&&poisoned(s,value)?0:extra;
 }
-function flips(value) {
-  const count=value===5?0:value===-1?1:value;
-  return [count-1,count+1].filter(c=>c>=0&&c<=4).map(c=>c===0?5:c);
+// 독이 든 성배: a 모 thrown (or thrown again) in the turn the cup was drunk knocks down every piece on the board and ends the turn.
+function poisoned(s,value) {
+  const p=s.players[s.active];
+  if(value!==5||p.chaliceTurn!==p.turn)return false;
+  const tokens=p.tokens.filter(onBoard);fall(s,s.active,tokens);
+  s.pending=[];s.throws=0;note(s,`${p.name} · 독이 든 성배! 모가 나와 판 위의 말 ${tokens.length}개가 쓰러졌습니다.`);
+  return true;
+}
+// 슬쩍!: one step up or down the ladder 빽도 · 도 · 개 · 걸 · 윷 · 모 (빽도 only in games that use it).
+function flips(s,value) {
+  const ladder=s.backdo?[-1,1,2,3,4,5]:[1,2,3,4,5],at=ladder.indexOf(value);
+  return at<0?[]:[at-1,at+1].filter(k=>k>=0&&k<ladder.length).map(k=>ladder[k]);
 }
 function badukVictims(s) {
   const i=s.active,mine=new Set(s.players[i].tokens.filter(onBoard).map(position)),out=new Map();
@@ -524,20 +564,21 @@ export function skillActions(s,token) {
     if(has(s,i,'loner')&&uses(p,'loner'))add('loner',`걸 내기 (${uses(p,'loner')}회 남음)`,{type:'loner'});
     if(has(s,i,'sniper'))for(const node of new Set(s.players.flatMap((q,j)=>j===i?[]:q.tokens.filter(onBoard).map(position))))add('sniper',`${squareLabel(node)} 조준`,{type:'snipe',node});
   }
-  if(has(s,i,'sneak')&&uses(p,'sneak'))for(const r of s.pending)for(const value of flips(r.value))add('sneak',`${label(r.value)} → ${label(value)}`,{type:'sneak',result:r.id,value});
+  if(has(s,i,'sneak')&&uses(p,'sneak'))for(const r of s.pending)for(const value of flips(s,r.value))add('sneak',`${label(r.value)} → ${label(value)}`,{type:'sneak',result:r.id,value});
   if(has(s,i,'baduk')&&uses(p,'baduk')&&badukVictims(s).length)add('baduk',`바둑 두기 · ${badukVictims(s).length}곳 포위`,{type:'baduk'});
   if(has(s,i,'throwhit')&&uses(p,'throwhit'))s.players.forEach((q,j)=>{if(j!==i)add('throwhit',`${q.name} 맞히기`,{type:'throwhit',target:j});});
-  const sel=Number.isInteger(token)?p.tokens.find(t=>t.id===token):null,g=sel&&onBoard(sel)?group(s,i,sel.id):null;
+  const sel=Number.isInteger(token)?p.tokens.find(t=>t.id===token):null,g=sel&&onBoard(sel)?group(s,i,sel.id):null,held=Boolean(g?.some(t=>frozen(p,t)));
   for(const id of ['timetravel','assassin','heaven','bonfire','sacrifice','truck','combo','domain']) {
     if(!has(s,i,id)||!uses(p,id)||!p.tokens.some(onBoard))continue;
     if(!g){add(id,'판 위의 내 말을 먼저 고르세요.',null);continue;}
     const at=squareLabel(position(sel));
-    if(id==='timetravel')for(let n=1;n<=Math.min(3,sel.path.length-1);n++)add(id,`${at}에서 ${n}칸 되돌리기`,{type:'timetravel',token:sel.id,steps:n});
+    // A held group (잠깐! · 영역 전개) cannot be carried off by 시간 여행 or 8톤 트럭.
+    if(id==='timetravel'&&!held)for(let n=1;n<=Math.min(3,sel.path.length-1);n++)add(id,`${at}에서 ${n}칸 되돌리기`,{type:'timetravel',token:sel.id,steps:n});
     if(id==='assassin')add(id,`${at} 말에 영혼 넣기`,{type:'assassin',token:sel.id});
     if(id==='heaven')add(id,`${at} 말에 보호막`,{type:'heaven',token:sel.id});
     if(id==='bonfire')add(id,`${at}에 화톳불 놓기`,{type:'bonfire',token:sel.id});
     if(id==='sacrifice')add(id,`${sel.id+1}번 말 희생하기`,{type:'sacrifice',token:sel.id});
-    if(id==='truck'&&g.length>1&&position(truckEnd(s,sel))!==position(sel))add(id,`${at}에서 트럭 출발 → ${squareLabel(position(truckEnd(s,sel)))}`,{type:'truck',token:sel.id});
+    if(id==='truck'&&!held&&g.length>1&&position(truckEnd(s,sel))!==position(sel))add(id,`${at}에서 트럭 출발 → ${squareLabel(position(truckEnd(s,sel)))}`,{type:'truck',token:sel.id});
     if(id==='combo'&&g.length>2)add(id,`${at} 묶음으로 필살기!`,{type:'combo',token:sel.id});
     if(id==='domain')add(id,`${sel.id+1}번 말로 영역 전개`,{type:'domain',token:sel.id});
   }
@@ -567,20 +608,20 @@ function useSkill(s,action,rng) {
     }
     case 'throwhit':{spend('throwhit');const q=s.players[action.target];q.skip=(q.skip??0)+2;note(s,`${p.name}의 윷이 ${q.name}에게 명중! 차례를 두 번 쉽니다.`);break;}
     case 'timetravel': {
-      spend('timetravel');const path=g[0].path.slice(0,-action.steps),outcome=capture(s,i,path.at(-1));
+      spend('timetravel');const path=g[0].path.slice(0,-action.steps),outcome=capture(s,i,path.at(-1),g);
       if(!outcome.blocked)for(const t of g)t.path=[...path];note(s,`${p.name} · 시간 여행! ${action.steps}칸 전으로`);break;
     }
     case 'assassin':spend('assassin');for(const t of g)t.soul=true;note(s,`${p.name} · 암살자의 영혼을 깃들였습니다.`);break;
     case 'heaven':spend('heaven');for(const t of g)t.shielded=true;note(s,`${p.name} · 천상의 보호막!`);break;
     case 'bonfire':spend('bonfire');p.bonfire={node:position(sel),path:[...sel.path],ids:g.map(t=>t.id)};note(s,`${p.name} · ${squareLabel(position(sel))}에 화톳불을 피웠습니다.`);break;
-    case 'sacrifice':spend('sacrifice');sel.path=[];sel.returning=true;for(const t of p.tokens)if(onBoard(t))t.shielded=true;note(s,`${p.name} · 희생! 남은 말들에 보호막이 생겼습니다.`);break;
+    case 'sacrifice':spend('sacrifice');fall(s,i,[sel]);for(const t of p.tokens)if(onBoard(t))t.shielded=true;note(s,`${p.name} · 희생! 남은 말들에 보호막이 생겼습니다.`);break;
     case 'truck': {
       spend('truck');const end=truckEnd(s,sel);for(const t of g)t.path=[...end.path];
       note(s,`${p.name} · 8톤 트럭 돌진! ${squareLabel(position(end))}까지. 턴 종료`);s.pending=[];s.throws=0;break;
     }
     case 'combo': {
       spend('combo');let killed=0;
-      s.players.forEach((q,j)=>{const tokens=q.tokens.filter(t=>onBoard(t)&&!g.includes(t));if(!tokens.length)return;if(j===i){for(const t of tokens){t.path=[];t.returning=true;}killed+=tokens.length;}else killed+=bury(s,i,j,tokens);});
+      s.players.forEach((q,j)=>{const tokens=q.tokens.filter(t=>onBoard(t)&&!g.includes(t));if(!tokens.length)return;if(j===i){fall(s,i,tokens);killed+=tokens.length;}else killed+=bury(s,i,j,tokens);});
       note(s,`${p.name} · 3단 합체 필살기!!! 말 ${killed}개가 날아갔습니다. 턴 종료`);s.pending=[];s.throws=0;break;
     }
     case 'domain':spend('domain');p.domain={token:sel.id,node:position(sel),until:p.turn+2};note(s,`${p.name} · 영역 전개! ${sel.id+1}번 말이 ${p.domain.until}번째 턴 시작까지 버티면 승리`);break;
@@ -599,7 +640,7 @@ function settle(s,rng) {
 function endTurn(s,rng) {
   const p=s.players[s.active];
   if(p.lastDanceTurn===p.turn) {
-    const tokens=p.tokens.filter(onBoard);for(const t of tokens){t.path=[];t.returning=true;}
+    const tokens=p.tokens.filter(onBoard);fall(s,s.active,tokens);
     p.lastDanceTurn=-1;note(s,`${p.name}의 라스트 댄스가 끝났습니다. 판 위의 말 ${tokens.length}개가 대기로 돌아갑니다.`);
   }
   s.pending=[];
@@ -608,7 +649,8 @@ function endTurn(s,rng) {
   if(!repeat)s.active=nextSeat(s,s.active);
   s.round++;beginTurn(s,rng);
 }
-function capture(s,owner,at,flick=false) {
+// `moving` is the attacking group, still on its own square: it does not block a retreat, a revival or an insurance restart.
+function capture(s,owner,at,moving=null,flick=false) {
   const vi=s.players.findIndex((p,i)=>i!==owner&&p.tokens.some(t=>position(t)===at));
   if(vi<0)return {caught:0,blocked:false,ids:[]};
   const victim=s.players[vi],caught=victim.tokens.filter(t=>position(t)===at);
@@ -619,13 +661,13 @@ function capture(s,owner,at,flick=false) {
   if(caught.some(t=>t.shielded)){for(const t of caught)t.shielded=false;note(s,`${victim.name}의 보호막이 잡기를 막았습니다.`);return {caught:0,blocked:true,ids:[]};}
   let dead=caught;
   if(victim.augments.includes('friend')&&caught.length>1) {
-    const rest=caught.slice(1),back=walk(rest[0],-1),there=occupant(s,position(back));
+    const rest=caught.slice(1),back=walk(rest[0],-1),there=occupant(s,position(back),moving);
     if(there===-1||there===vi){dead=[caught[0]];for(const t of rest)t.path=[...back.path];note(s,`${victim.name}의 프렌드 실드! 말 ${rest.length}개가 1칸 물러나 살아남았습니다.`);}
   }
-  const insured=victim.augments.includes('insurance')&&(victim.insurance??0)>0&&at!=='o3'&&[-1,vi].includes(occupant(s,'o3'));
+  const insured=victim.augments.includes('insurance')&&(victim.insurance??0)>0&&at!=='o3'&&[-1,vi].includes(occupant(s,'o3',moving));
   for(const t of dead){t.path=insured?['o1','o2','o3']:[];t.done=false;t.returning=!insured;}
   note(s,`${s.players[owner].name}, ${victim.name}의 말 ${dead.length}개 잡기!`);
-  afterDeath(s,owner,vi,dead,at,!insured);
+  afterDeath(s,owner,vi,dead,at,!insured,moving);
   if(insured){victim.insurance--;note(s,`${victim.name}의 실손보험! 잡힌 말이 3번 칸에서 다시 출발합니다. (${victim.insurance}회 남음)`);}
   relieveDopamine(s,owner,'상대 잡기');
   if(has(s,owner,'hunter'))s.players[owner].boost=Math.min(2,s.players[owner].boost+1);
@@ -714,7 +756,8 @@ export function act(s,action,rng=Math.random) {
       const dual=has(s,s.active,'dual');if(dual&&value===5)value=1;
       s.throws--;let extra=addResult(s,value,true),second=null;
       if(dual){second=rolledValue(s,rng);if(second===5)second=1;extra+=addResult(s,second,true);}
-      s.lastRoll={id:s.revision+1,owner:s.active,value,extra,reroll:false};
+      // 이도류 shows its second result too.
+      s.lastRoll={id:s.revision+1,owner:s.active,value,extra,reroll:false,...(dual?{second}:{})};
       note(s,`${p.name} · ${label(value)}${second!==null?` + ${label(second)}`:''}${extra===2?'! 반찬맨, 두 번 더!':extra===1?'! 한 번 더':''}`);checkAll(s);settle(s,rng);break;
     }
     case 'reroll': {
@@ -723,7 +766,7 @@ export function act(s,action,rng=Math.random) {
       if(has(s,s.active,'choice')&&![1,2].includes(action.value))throw Error('도 또는 개를 고르세요.');
       p.rerolled=true;let value=has(s,s.active,'choice')?action.value:rolledValue(s,rng);if(has(s,s.active,'dual')&&value===5)value=1;
       record(s,value);if(value===0)s.pending=s.pending.filter(x=>x!==r);else r.value=value;
-      const extra=value?extraThrows(s,value):0;s.throws+=extra;
+      let extra=value?extraThrows(s,value):0;s.throws+=extra;if(poisoned(s,value))extra=0;
       s.lastRoll={id:s.revision+1,owner:s.active,value,extra,reroll:true};
       note(s,`${p.name} · 다시 던져 ${label(value)}${extra===2?'! 반찬맨, 두 번 더!':''}`);checkAll(s);settle(s,rng);break;
     }
@@ -749,12 +792,14 @@ export function act(s,action,rng=Math.random) {
       const passed=steps>0?moved.path.slice(g[0].path.length,moved.done?undefined:-1):[];
       let soul=null;for(const node of passed)s.players.forEach((q,j)=>{if(!soul&&j!==s.active){const t=q.tokens.find(t=>t.soul&&position(t)===node);if(t)soul={j,t};}});
       if(soul) {
-        soul.t.soul=false;const killed=bury(s,soul.j,s.active,g);
+        // The soul went into the whole group, and one strike spends it for all of them.
+        for(const t of s.players[soul.j].tokens)if(position(t)===position(soul.t))t.soul=false;
+        const killed=bury(s,soul.j,s.active,g);
         note(s,`${s.players[soul.j].name}의 암살자의 영혼! ${p.name}의 말 ${killed}개가 쓰러졌습니다.`);
         if(killed){checkAll(s);settle(s,rng);break;}
       }
       const to=position(moved);
-      const outcome=NODES[to]?capture(s,s.active,to):{caught:0,blocked:false};
+      const outcome=NODES[to]?capture(s,s.active,to,g):{caught:0,blocked:false};
       if(!outcome.blocked) {
         for(const t of g){t.path=[...moved.path];t.done=moved.done;if(steps>0)t.returning=false;}
         note(s,`${p.name} ${g.map(t=>t.id+1).join('·')}번 말 ${steps===-1?'뒤로 1':steps}칸${stumble}${moved.done?' · 완주!':''}`);
@@ -764,15 +809,17 @@ export function act(s,action,rng=Math.random) {
         if(result.value<0&&outcome.ids?.includes(0)&&has(s,s.active,'backcow'))p.winBy='소 뒷걸음질 · 빽도로 1번 말 잡기';
         if(has(s,s.active,'cannibal')&&NODES[to]) {
           const eaten=p.tokens.filter(t=>!g.includes(t)&&position(t)===to);
-          if(eaten.length){for(const t of eaten){t.path=[];t.returning=true;}s.throws++;note(s,`${p.name} · 카니발리즘! 내 말 ${eaten.length}개를 먹고 한 번 더`);}
+          if(eaten.length){fall(s,s.active,eaten);s.throws++;note(s,`${p.name} · 카니발리즘! 내 말 ${eaten.length}개를 먹고 한 번 더`);}
         }
         if(!moved.done&&p.garlic?.includes(to)){p.garlic=p.garlic.filter(node=>node!==to);note(s,`${p.name} · 마늘 줍기! (${4-p.garlic.length}/4)`);}
         const reward=(s.traps??[]).find(x=>x.node===to&&x.kind==='reward');
         if(reward&&!moved.done){s.traps.splice(s.traps.indexOf(reward),1);s.throws++;note(s,`${p.name} · 파티 보상! 한 번 더 던집니다.`);}
-        const trap=(s.traps??[]).find(x=>x.node===to&&x.kind!=='reward'&&x.owner!==s.active);
+        // Only 덫 and 파티 함정 send pieces home; 똥 merely stops a piece passing over it.
+        const trap=(s.traps??[]).find(x=>x.node===to&&(x.kind==null||x.kind==='party')&&x.owner!==s.active);
         if(trap&&!moved.done) {
-          for(const t of g){t.path=[];t.returning=false;}
-          s.traps.splice(s.traps.indexOf(trap),1);note(s,`${s.players[trap.owner].name}의 ${trap.kind==='party'?'파티 함정':'덫'}! ${p.name}의 말 ${g.length}개가 대기로 돌아갑니다.`);
+          // A trap kills like any augment does: 평화 협정 and shields hold, 화톳불 revives and 다시 출발 applies.
+          s.traps.splice(s.traps.indexOf(trap),1);const killed=bury(s,trap.owner,s.active,g);
+          note(s,`${s.players[trap.owner].name}의 ${trap.kind==='party'?'파티 함정':'덫'}! ${p.name}의 말 ${killed}개가 대기로 돌아갑니다.`);
         }else if(steps>0&&!moved.done&&has(s,s.active,'shove'))shove(s,moved);
         if(outcome.caught&&result.value<4)s.throws++;
         if(moved.done&&has(s,s.active,'finish')&&!p.finishUsed){s.throws++;p.finishUsed=true;note(s,'완주의 기세 · 한 번 더!');}
@@ -793,6 +840,7 @@ export function act(s,action,rng=Math.random) {
       const t=p.tokens.find(t=>t.id===action.token),source=t&&NODES[position(t)];
       if(!source)throw Error('판 위의 내 말을 선택하세요.');
       const sourceNode=position(t),shooters=group(s,s.active,t.id);
+      if(shooters.some(x=>frozen(p,x)))throw Error('묶여 있는 말은 쏠 수 없습니다.');
       const targets=[...new Set(s.players.flatMap((p,i)=>i===s.active?[]:p.tokens.map(position)))].filter(n=>NODES[n]).map(node=>({...NODES[node],node}));
       const shot=simulateFlick(source,launch.dx,launch.dy,launch.power,targets);
       const victim=shot.hit?s.players.findIndex((opponent,i)=>i!==s.active&&opponent.tokens.some(t=>position(t)===shot.hit)):-1;
@@ -800,7 +848,7 @@ export function act(s,action,rng=Math.random) {
       s.flick={...shot,owner:s.active,id:s.revision+1,sourceNode,sourceTokens:shooters.map(t=>t.id),victim,victimTokens,launch,outcome:'miss'};
       if(shot.hit) {
         const taken=[...s.players[victim].tokens.find(t=>position(t)===shot.hit).path];
-        const result=capture(s,s.active,shot.hit,true);s.flick.outcome=result.blocked?'blocked':'hit';
+        const result=capture(s,s.active,shot.hit,shooters,true);s.flick.outcome=result.blocked?'blocked':'hit';
         if(result.caught) {
           // A successful flick takes over the victim's square, route included, and ends the turn without a bonus throw.
           for(const token of shooters){token.path=[...taken];token.returning=false;}
@@ -808,7 +856,7 @@ export function act(s,action,rng=Math.random) {
           const shotRecord=s.flick;s.pending=[];s.throws=0;checkWin(s,s.active);settle(s,rng);s.flick=shotRecord;break;
         }
       }else {
-        for(const token of shooters){token.path=[];token.done=false;token.returning=true;}
+        fall(s,s.active,shooters);
         note(s,`${p.name} · 알까기 빗나감! 내 말 ${shooters.length}개가 날아가 탈락했습니다.`);
       }
       s.phase='roll';break;
@@ -840,7 +888,8 @@ export function botAction(s,rng=Math.random,seat) {
   const traps=trapOptions(s);if(traps.length)return {type:'trap',node:traps[0]};
   const copy=copyOption(s);if(copy&&copy.value>=4)return {type:'copy'};
   if(s.phase==='flick') {
-    for(const t of s.players[s.active].tokens)if(NODES[position(t)])for(const e of s.players.flatMap((p,i)=>i===s.active?[]:p.tokens))if(NODES[position(e)]) {
+    // A held group cannot shoot, so the bot aims with a free one.
+    for(const t of s.players[s.active].tokens)if(NODES[position(t)]&&!group(s,s.active,t.id).some(x=>frozen(s.players[s.active],x)))for(const e of s.players.flatMap((p,i)=>i===s.active?[]:p.tokens))if(NODES[position(e)]) {
       const a=NODES[position(t)],b=NODES[position(e)],distance=Math.hypot(b.x-a.x,b.y-a.y);
       return {type:'flick',token:t.id,pullX:-(b.x-a.x)/distance*FLICK_MAX_PULL,pullY:-(b.y-a.y)/distance*FLICK_MAX_PULL};
     }
