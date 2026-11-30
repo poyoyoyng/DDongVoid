@@ -1123,3 +1123,135 @@ dialog .form-error { color: #a53745; margin: 0; }
 }
 
 .art-jeungyut{background:linear-gradient(135deg,#c4ed89,#83c3b0);display:grid;place-items:center}.yut-art{font-size:72px;color:#243b28;font-weight:900}.yut-art small{display:block;font-size:18px;text-align:center}.yut-open{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:24px auto}
+
+/* 스플렌더: 르네상스 보석상의 벨벳 테이블. 카드·귀족·칩 그림은 splendor-art.js의 SVG입니다. */
+.splendor-panel { container-type: inline-size; }
+.art-splendor { background: radial-gradient(circle at 30% 20%, #7a2a49, #2a0f1d 75%); }
+.sp-art { display: flex; align-items: center; gap: 4px; }
+.sp-art .sp-card { width: clamp(28px, 3.2vw, 38px); transform: rotate(-8deg); }
+.sp-art .sp-card + .sp-card { margin-left: -12px; transform: rotate(7deg) translateY(-6px); }
+.sp-art-chips { display: grid; grid-template-columns: repeat(2, auto); gap: 2px; }
+.sp-art-chips .sp-chip { width: clamp(14px, 1.6vw, 18px); }
+
+.sp-gem { display: block; width: 100%; height: 100%; filter: drop-shadow(0 1px 1px #0006); }
+.sp-chip { position: relative; display: inline-grid; flex: none; place-items: center; width: 40px; aspect-ratio: 1; transition: transform .12s ease; }
+.sp-chip-art { display: block; width: 100%; height: 100%; filter: drop-shadow(0 2px 0 #0008); }
+.sp-chip b { position: absolute; right: -5px; bottom: -4px; min-width: 18px; padding: 1px 4px; border-radius: 9px; background: #160a10; color: #fff4d6; font-size: 11px; font-weight: 800; line-height: 1.3; text-align: center; box-shadow: 0 0 0 1px #d8b65a99; }
+.sp-chip.picked { transform: translateY(-4px); }
+.sp-chip.picked .sp-chip-art { filter: drop-shadow(0 0 6px #ffe27a) drop-shadow(0 2px 0 #0008); }
+
+.sp-status { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; margin-bottom: 8px; padding: 9px 12px; border-radius: 10px; background: var(--app-inner); color: var(--app-muted); font-size: 13px; }
+.sp-status b { color: var(--app-text); }
+.sp-status .sp-final { color: var(--app-gold); }
+
+.sp-table { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'nobles nobles' 'market bank'; gap: 14px; padding: clamp(10px, 2.4cqi, 18px); border: 1px solid #8a6a3a; border-radius: 16px;
+  background: radial-gradient(ellipse at 50% 0%, #62223c 0%, #3c1324 55%, #240916 100%); box-shadow: inset 0 0 0 3px #00000033, inset 0 0 48px #000a; }
+.sp-nobles { grid-area: nobles; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.sp-market { grid-area: market; display: grid; gap: 10px; min-width: 0; }
+.sp-tier { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(5px, 1.2cqi, 10px); width: 100%; max-width: 600px; margin: 0 auto; }
+.sp-table .sp-bank { grid-area: bank; flex-direction: column; justify-content: center; }
+.sp-table .sp-chip { width: clamp(38px, 6.4cqi, 52px); }
+.sp-bank { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+@container (max-width: 640px) {
+  .sp-table { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'nobles' 'market' 'bank'; }
+  .sp-table .sp-bank { flex-direction: row; justify-content: center; }
+}
+
+.sp-card, .sp-back { position: relative; display: block; width: 100%; aspect-ratio: 63 / 88; container-type: inline-size; overflow: hidden; border-radius: 7% / 5%; }
+.sp-card { background: #efe6d2; color: #fff; box-shadow: 0 0 0 1px #00000055, 0 3px 6px #0008; }
+.sp-scene { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.sp-band { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; height: 28%; padding: 0 7%; background: #ffffffc8; box-shadow: 0 1px 0 #0002; }
+.sp-points { color: #fff; font: 900 26cqi/1 Georgia, "Times New Roman", serif; -webkit-text-stroke: 1px #2b1d12; paint-order: stroke fill; text-shadow: 0 1px 1px #0006; }
+.sp-band .sp-gem { width: 25cqi; height: 25cqi; }
+.sp-cost { position: absolute; left: 6%; bottom: 5%; display: flex; flex-direction: column-reverse; gap: 3cqi; }
+.sp-coin, .sp-need-box { display: grid; place-items: center; color: #fff; font: 900 14cqi/1 Georgia, "Times New Roman", serif; font-style: normal; -webkit-text-stroke: .5px #0009; paint-order: stroke fill; }
+.sp-coin { width: 21cqi; height: 21cqi; border-radius: 50%; box-shadow: 0 0 0 1.5px #fffd, 0 1px 2px #0009; }
+:is(.sp-coin, .sp-need-box, .sp-bonus).c-white { background: #f4f0e6; color: #2b2622; -webkit-text-stroke: 0; }
+:is(.sp-coin, .sp-need-box).c-blue { background: #2a64c4; }
+:is(.sp-coin, .sp-need-box).c-green { background: #1e8f4f; }
+:is(.sp-coin, .sp-need-box).c-red { background: #cf2f43; }
+:is(.sp-coin, .sp-need-box).c-black { background: #2f2622; }
+.sp-card.can-buy { box-shadow: 0 0 0 2px #ffd86a, 0 0 14px #ffd86a99, 0 3px 6px #0008; }
+.sp-card.fresh { animation: sp-deal .5s ease-out; }
+.sp-card.sp-empty { background: none; border: 2px dashed #ffffff26; box-shadow: none; }
+@keyframes sp-deal { from { opacity: 0; transform: translateY(-14px) rotate(-4deg) scale(.9); } }
+
+.sp-back { display: grid; place-content: center; justify-items: center; color: #fff7e0; box-shadow: 0 0 0 1px #0007, 3px 3px 0 -1px #0006, 0 3px 6px #0008; }
+.sp-back::before { content: ''; position: absolute; inset: 6%; border: 1.5px solid #fff7; border-radius: 6% / 4%; }
+.sp-back.l1 { background: radial-gradient(circle at 50% 38%, #69b56c, #2b6634); }
+.sp-back.l2 { background: radial-gradient(circle at 50% 38%, #f2c94e, #a87510); }
+.sp-back.l3 { background: radial-gradient(circle at 50% 38%, #5a8edb, #1d4689); }
+.sp-back.empty { opacity: .3; }
+.sp-dots { display: flex; gap: 5cqi; margin-bottom: 8cqi; }
+.sp-dots i { width: 11cqi; aspect-ratio: 1; border-radius: 50%; background: #fff8e6; box-shadow: 0 1px 1px #0007; }
+.sp-back em { font: italic 700 12.5cqi/1 Georgia, "Times New Roman", serif; letter-spacing: .02em; text-shadow: 0 1px 1px #0008; }
+.sp-back small { margin-top: 8cqi; font-size: 12cqi; font-weight: 800; }
+
+.sp-noble { position: relative; display: block; flex: none; width: clamp(62px, 11cqi, 86px); aspect-ratio: 1; container-type: inline-size; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 2px #d8b65a, 0 4px 8px #0009; }
+.sp-noble::before { content: ''; position: absolute; inset: 0 auto 0 0; z-index: 1; width: 30%; background: #ffffffb0; }
+.sp-portrait { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.sp-noble .sp-points { position: absolute; top: 4%; left: 6%; z-index: 2; font-size: 24cqi; }
+.sp-need { position: absolute; left: 5%; bottom: 5%; z-index: 2; display: flex; flex-direction: column-reverse; gap: 3cqi; }
+.sp-need-box { width: 20cqi; height: 21cqi; border-radius: 3px; box-shadow: 0 0 0 1px #fffc, 0 1px 2px #0008; }
+.sp-noble.small { width: 34px; box-shadow: 0 0 0 1px #d8b65a; }
+
+.sp-pick, .sp-bank-gem { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; transition: transform .12s ease; }
+.sp-bank-gem { display: grid; width: auto; }
+.sp-pick:hover { transform: translateY(-3px); }
+button.sp-bank-gem:hover:not(:disabled) .sp-chip { transform: translateY(-3px); }
+.sp-pick.picked > .sp-card, .sp-pick.picked > .sp-back { outline: 3px solid var(--app-mint); outline-offset: 2px; }
+.sp-pick:focus-visible, .sp-bank-gem:focus-visible { outline: 3px solid var(--app-mint); outline-offset: 3px; }
+.sp-picked-mark { position: absolute; top: -7px; left: -7px; z-index: 1; padding: 1px 6px; border-radius: 9px; background: var(--app-mint); color: #10291e; font-size: 12px; font-weight: 900; }
+
+.sp-controls { margin: 12px 0; }
+.sp-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 10px 12px; border-radius: 12px; background: var(--app-inner); }
+.sp-focus > .sp-card, .sp-focus > .sp-back { width: 96px; flex: none; }
+.sp-focus .app-label { margin-top: 0; }
+.sp-focus-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.sp-tray { display: flex; gap: 6px; }
+.sp-tray .sp-chip { width: 46px; }
+.sp-noble-choices { display: flex; flex-wrap: wrap; gap: 10px; }
+.app-button.sp-noble-button { padding: 6px; background: #3a2a18; }
+.sp-noble-button .sp-noble { width: 86px; }
+
+.sp-players { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.sp-player { padding: 10px 12px; border: 1px solid #4d5848; border-radius: 12px; background: var(--app-inner); }
+.sp-player.current { border-color: var(--app-gold); box-shadow: inset 0 0 0 1px var(--app-gold); }
+.sp-player.won { border-color: var(--app-gold); background: #2a2412; }
+.sp-player-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 10px; font-size: 14px; }
+.sp-player-head strong { overflow-wrap: anywhere; }
+.sp-first { padding: 0 5px; border-radius: 6px; background: #d8b65a; color: #2a1a0a; font-size: 10px; font-weight: 900; vertical-align: 1px; }
+.sp-place { color: var(--app-muted); font-size: 12px; font-style: normal; font-weight: 800; }
+.sp-place.gold { color: var(--app-gold); }
+.sp-score { margin-left: auto; color: var(--app-gold); font-size: 12px; font-weight: 700; }
+.sp-score b { font: 900 26px/1 Georgia, "Times New Roman", serif; }
+.sp-holdings { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.sp-holding { display: grid; justify-items: center; gap: 6px; }
+.sp-holding.none { opacity: .4; }
+.sp-holding .sp-chip { width: 32px; }
+.sp-bonus { position: relative; display: grid; place-items: center; width: 30px; height: 38px; border-radius: 4px; box-shadow: 0 0 0 1px #0007, 0 2px 0 #0006; }
+.sp-bonus .sp-gem { width: 20px; height: 20px; }
+.sp-bonus b { position: absolute; right: -5px; bottom: -4px; min-width: 17px; padding: 0 4px; border-radius: 8px; background: #fff4d6; color: #2a1a0a; font-size: 11px; font-weight: 900; line-height: 1.4; text-align: center; }
+.sp-bonus.c-blue { background: #9cc0e8; }
+.sp-bonus.c-green { background: #a9d8b0; }
+.sp-bonus.c-red { background: #eaa79f; }
+.sp-bonus.c-black { background: #9d8e82; }
+.sp-bonus.none { visibility: hidden; }
+.sp-player-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: 10px; }
+.sp-player-foot .app-muted { margin: 0; }
+.sp-mini-nobles { display: flex; gap: 4px; }
+.sp-reserved { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.sp-reserved .app-muted { width: 100%; margin: 0; }
+.sp-reserved .sp-card, .sp-reserved .sp-back, .sp-reserved .sp-pick { width: 60px; }
+.guide-sp-row { display: inline-flex; flex-wrap: wrap; gap: 6px; vertical-align: middle; }
+.guide-sp-row .sp-chip { width: 40px; }
+.guide-sp-card { display: inline-block; width: 74px; vertical-align: middle; }
+.guide-demo .sp-back { display: inline-grid; width: 60px; margin-right: 8px; vertical-align: middle; }
+.guide-example .sp-noble { display: inline-block; width: 78px; margin-right: 8px; }
+.guide-example .guide-sp-card { width: 96px; }
+.guide-hero-art .sp-card { display: inline-block; width: 70px; transform: rotate(-6deg); vertical-align: middle; }
+.guide-hero-art .sp-noble { display: inline-block; width: 70px; margin-left: 10px; transform: rotate(5deg); vertical-align: middle; }
+@media (prefers-reduced-motion: reduce) {
+  .sp-card.fresh { animation: none; }
+  .sp-chip, .sp-pick, .sp-bank-gem { transition: none; }
+}

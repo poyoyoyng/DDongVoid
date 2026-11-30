@@ -5,6 +5,7 @@ import { guide } from './guide.js';
 import { playSolo, soloMarkup } from './solo.js';
 import { createMusic } from './music.js';
 import { playReaction, reactionMarkup } from './reaction.js';
+import { toggleGem } from './splendor.js';
 
 const app = document.querySelector('#app');
 const accountButton = document.querySelector('#account-button');
@@ -387,6 +388,9 @@ function acceptRoom(next) {
   const caught = next.game === 'ciao' && room && room.match === next.match && room.phase === 'respond' &&
     next.phase !== 'respond' && next.last?.includes(' 의심 성공 ');
   const guessed = next.game === 'davinci' && room && room.match === next.match && next.guesses > (room.guesses ?? 0);
+  const sameSplendor = next.game === 'splendor' && room && room.match === next.match;
+  const visited = sameSplendor && next.visits > (room.visits ?? 0);
+  const lastRound = sameSplendor && next.final && !room.final && next.status === 'playing';
   if (!room || room.match !== next.match || room.seatEpoch !== next.seatEpoch ||
       room.index !== next.index || room.rollsUsed !== next.rollsUsed) {
     ui.held = next.held ? [...next.held] : Array(5).fill(false);
@@ -431,6 +435,8 @@ function acceptRoom(next) {
   if (caught) celebrate(['벌레컷', '꼴이 좋아'][next.revision % 2], false);
   // Every 다빈치 코드 guess flashes its result for the whole room.
   if (guessed) celebrate(next.lastHit ? '정답!' : '실패!', next.lastHit, next.lastHit ? '' : 'miss');
+  // 스플렌더: a noble's visit and the start of the last round show to the whole room.
+  if (visited || lastRound) celebrate([visited && `${next.players[next.lastNoble.seat].name} · 귀족 방문!`, lastRound && '마지막 라운드!'].filter(Boolean).join(' · '), visited);
 }
 
 // A big banner over the whole screen (yacht, a caught ciao bluff, a 다빈치 코드 guess), with confetti for yacht.
@@ -706,6 +712,24 @@ app.addEventListener('click', async event => {
     // The picked tile counts only for this turn step; the number pad below it sends the guess.
     const same = ui.dvPick?.key === button.dataset.dvPick && ui.dvPick.turn === room.turn;
     ui.dvPick = same ? null : { key: button.dataset.dvPick, turn: room.turn };
+    return renderRoom();
+  }
+  // 스플렌더 picks (gems to take, a card, tokens to give back) count only for this turn step; the buttons below them send.
+  const spPick = button.dataset.spGem ?? button.dataset.spCard ?? button.dataset.spBack;
+  if (spPick !== undefined || button.hasAttribute('data-sp-clear') || button.hasAttribute('data-sp-back-reset')) {
+    if (ui.sp?.turn !== room.turn) ui.sp = { turn: room.turn, gems: [], card: null, back: [0, 0, 0, 0, 0, 0] };
+    const sp = ui.sp;
+    if (button.dataset.spGem !== undefined) {
+      sp.gems = toggleGem(room.bank, sp.gems, Number(button.dataset.spGem));
+      sp.card = null;
+    } else if (button.dataset.spCard !== undefined) {
+      sp.card = sp.card === button.dataset.spCard ? null : button.dataset.spCard;
+      sp.gems = [];
+    } else if (button.dataset.spBack !== undefined) {
+      sp.back[Number(button.dataset.spBack)]++;
+    } else {
+      Object.assign(sp, { gems: [], card: null, back: [0, 0, 0, 0, 0, 0] });
+    }
     return renderRoom();
   }
   if (button.dataset.bmCell !== undefined) {

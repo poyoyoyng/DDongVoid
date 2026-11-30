@@ -7,6 +7,8 @@ import { cardHelp, cardName as saboteurCardName, cards, handSize, saboteurCounts
 import { cardArt, cardBack, goalArt, goalBack, roleArt, startArt } from './saboteur-art.js';
 import { critterSvg } from './sides-art.js';
 import { tileArt as dvTile } from './davinci-view.js';
+import { cardArt as spCard, cardBack as spBack, chip as spChip, nobleArt as spNoble } from './splendor-view.js';
+import { GOLD as spGold, colorNames as spColorNames, gemCount as spGemCount, goldCount as spGoldCount, reserveLimit as spReserveLimit, tokenLimit as spTokenLimit, winPoints as spWinPoints } from './splendor.js';
 import { drainRate as sidesDrain, lifeGain as sidesLifeGain, missPenalty as sidesMissPenalty, sortPoints as sidesPoints } from './sides-model.js';
 import {
   fundFee, islandTurns, keys as goldenKeys, maxRounds, partNames, parts, salary as bmSalary, spaceFee, spaces as bmSpaces,
@@ -659,6 +661,54 @@ function bluemarbleGuide() {
   });
 }
 
+function splendorGuide() {
+  const chips = (...colors) => `<span class="guide-sp-row">${colors.map(color => spChip(color)).join('')}</span>`;
+  const card = (id, note = '') => `<span class="guide-sp-card">${spCard(id)}</span>${note}`;
+  const steps = [
+    ['보석 3개 가져오기', '서로 <b>다른 색</b> 보석을 1개씩, 모두 3개 가져와요.<br>황금은 이렇게 가져올 수 없어요.', chips(0, 2, 3)],
+    ['같은 색 2개 가져오기', '한 가지 색을 2개 가져와요.<br>단, 그 보석이 <b>4개 이상</b> 남아 있을 때만!', chips(1, 1)],
+    ['카드 사기', '바닥에 펼친 카드나 내가 예약한 카드를 사요.<br>왼쪽 아래 보석만큼 내고, 빈자리는 더미에서 채워요.', card(40)],
+    ['카드 예약하기', `카드 1장을 내 앞에 찜해 두고 <b>황금 1개</b>를 받아요.<br>더미 맨 위 카드를 안 보고 예약할 수도 있어요. 최대 ${spReserveLimit}장!`, `${spBack(2)}${chips(spGold)}`],
+  ];
+  return article('splendor', {
+    eyebrow: '스플렌더 게임 룰', title: '스플렌더 쉽게 배우기',
+    intro: `르네상스 시대의 보석 상인이 되어 보석을 모으고, 광산·운송·보석상 카드를 사들여요. 카드는 다음 카드를 살 때 영원히 깎아 주는 보너스가 되고, 보너스를 모으면 귀족이 찾아와요. <b>${spWinPoints}점</b>을 먼저 넘기면 그 라운드 끝에 가장 높은 점수가 이겨요.`,
+    art: `${spCard(84)}${spNoble(9)}`,
+    stats: [['2~4명', '개인전'], [`${spGemCount(2)}·${spGemCount(3)}·${spGemCount(4)}개`, `2·3·4명일 때 색마다 보석 (황금 ${spGoldCount}개)`], ['90장 · 귀족 10', '1·2·3단계 40·30·20장'], [`${spWinPoints}점`, '넘기면 마지막 라운드']],
+    sections: [
+      ['내 차례에는 셋 중 하나', stepList(steps,
+        `보석은 황금까지 합쳐 <b>${spTokenLimit}개</b>까지만 가질 수 있어요. 넘으면 넘친 만큼 골라서 은행에 돌려줘요. 남은 색이 3가지보다 적을 때는 남은 색만큼만 가져와도 돼요. 한 번 고르는 데 <b>60초</b>이고, 시간이 지나면 차례가 그냥 넘어가요.`)],
+      ['카드 읽는 법과 보너스', `<div class="guide-upper">
+          <div><h4>카드 한 장</h4><div class="guide-example">${card(76)}</div>
+            <p><b>왼쪽 위 숫자</b>는 점수, <b>오른쪽 위 보석</b>은 보너스, <b>왼쪽 아래 동그라미</b>는 사는 데 드는 보석이에요. 점수가 없는 카드도 많아요.</p>
+            <p class="guide-small">뒷면 점 1·2·3개 = 1·2·3단계. 단계가 높을수록 비싸고 점수가 커요.</p></div>
+          <div class="guide-bonus"><p>산 카드의 보석은</p><strong>영원히 할인!</strong>
+            <p>사파이어 카드가 2장 있으면 사파이어 2개짜리 비용은 공짜예요. 카드는 내도 없어지지 않아요.</p>
+            <p class="guide-small">모자란 보석은 <b>황금</b>으로 대신 낼 수 있어요. 남은 비용은 그 색 보석부터 내고 모자라면 황금을 써요.</p></div>
+        </div>`],
+      ['귀족의 방문', `<div class="guide-upper">
+          <div><h4>보너스로만 모셔요</h4><div class="guide-example">${spNoble(1)}${spNoble(4)}</div>
+            <p>귀족 타일 왼쪽의 네모만큼 <b>카드 보너스</b>를 모으면 차례가 끝날 때 귀족이 저절로 찾아와 <b>3점</b>을 줘요. 보석 토큰으로는 안 돼요.</p></div>
+          <div class="guide-bonus"><p>참가자 수 + 1명이 나와요</p><strong>한 턴에 한 명!</strong>
+            <p>두 명 이상 조건을 채웠다면 한 명을 골라 맞이해요. 행동으로 치지 않아요.</p></div>
+        </div>`],
+      ['끝나는 조건과 동점', `<ul class="guide-tips">
+          <li><h4>${spWinPoints}점을 넘기면</h4><p>바로 끝나지 않고, <b>선 플레이어 바로 앞 사람</b>까지 차례를 마쳐 모두 같은 횟수를 해요. 그때 점수가 가장 높은 사람이 이겨요.</p></li>
+          <li><h4>점수가 같으면</h4><p>① 산 카드가 <b>적은</b> 사람 → ② 귀족이 <b>많은</b> 사람 → ③ 남은 토큰이 <b>많은</b> 사람 → ④ 순서가 <b>늦은</b>(후공) 사람이 이겨요.</p></li>
+          <li><h4>선 플레이어</h4><p>게임마다 무작위로 정하고 이름 옆에 <b>선</b> 표시가 붙어요.</p></li>
+          <li><h4>할 게 없을 때만 넘기기</h4><p>가져올 보석도, 예약할 카드도, 살 카드도 없을 때만 차례를 넘길 수 있어요.</p></li>
+        </ul>`],
+      ['이기는 꿀팁', tipList([
+        ['초반엔 1단계로 엔진 만들기', '싼 1단계 카드로 보너스를 늘리면 나중에 비싼 카드를 거의 공짜로 사요.'],
+        ['귀족을 노려 색 맞추기', '펼쳐진 귀족이 원하는 색 위주로 카드를 모으면 3점을 덤으로 얻어요.'],
+        ['예약으로 막고 황금 얻기', '상대가 노리는 카드를 먼저 예약하면 막으면서 황금까지 챙겨요.'],
+        [`${spColorNames[spGold]}은 귀하다`, `황금은 ${spGoldCount}개뿐이에요. 예약할 때만 얻을 수 있어요.`],
+      ])],
+    ],
+    foot: '게임 선택 → 스플렌더 → 방 만들기 · 2~4명이 참가하고 모두 준비 완료를 누르면 시작해요.<br><small class="guide-small">원작 스플렌더(Splendor) · 마크 앙드레 · Space Cowboys · 규칙은 나무위키 「스플렌더」를 따랐어요. 카드 90장과 귀족 10장의 비용·점수는 원작과 같고, 그림은 원작 분위기를 따라 이 사이트에서 새로 그렸어요.</small>',
+  });
+}
+
 function jeungYutGuide() {
   return article('jeungyut', {eyebrow:'운을 던지고, 판을 바꾸다',title:'증윷',intro:'일반 윷놀이에 세 번의 증강 선택을 더한 2~4인 개인전이에요.',art:'윷',stats:[['2~4','플레이어'],['4','각자의 말'],[String(AUGMENTS.length),'증강 종류']],sections:[
     ['기본 규칙','<p>도·개·걸·윷·모로 1~5칸 이동해 말 4개를 먼저 완주하면 승리해요. 내 말을 만나면 업고, 상대 묶음을 잡으면 대기로 보내요. 윷·모·잡기는 추가 던지기를 줍니다. 모서리에서 이동을 시작할 때 지름길을 고를 수 있어요.</p>'],
@@ -681,7 +731,7 @@ function reactionGuide() {
   });
 }
 
-const guides = { reaction: reactionGuide, jeungyut: jeungYutGuide, dodge: dodgeGuide, rhythm: rhythmGuide, sides: sidesGuide, slap: slapGuide, ciao: ciaoGuide, onecard: oneCardGuide, yacht: yachtGuide, omok: omokGuide, seotda: seotdaGuide, saboteur: saboteurGuide, davinci: davinciGuide, bluemarble: bluemarbleGuide };
+const guides = { reaction: reactionGuide, jeungyut: jeungYutGuide, dodge: dodgeGuide, rhythm: rhythmGuide, sides: sidesGuide, slap: slapGuide, ciao: ciaoGuide, onecard: oneCardGuide, yacht: yachtGuide, omok: omokGuide, seotda: seotdaGuide, saboteur: saboteurGuide, davinci: davinciGuide, bluemarble: bluemarbleGuide, splendor: splendorGuide };
 
 export function guide(game) {
   const tabs = Object.entries(games).map(([id, item]) =>

@@ -7,8 +7,9 @@ import { expireSaboteur, saboteurAction, saboteurView, startSaboteur } from './s
 import { davinciAction, davinciView, expireDavinci, startDavinci } from './davinci.js';
 import { bluemarbleAction, bluemarbleView, expireBluemarble, startBluemarble } from './bluemarble.js';
 import { expireJeungYut, jeungYutAction, jeungYutView, startJeungYut } from './jeungyut.js';
+import { expireSplendor, splendorAction, splendorView, startSplendor } from './splendor.js';
 
-const roomGames = new Set(['slap', 'ciao', 'onecard', 'yacht', 'omok', 'seotda', 'saboteur', 'davinci', 'bluemarble', 'jeungyut']);
+const roomGames = new Set(['slap', 'ciao', 'onecard', 'yacht', 'omok', 'seotda', 'saboteur', 'davinci', 'bluemarble', 'jeungyut', 'splendor']);
 export const isRoomGame = game => roomGames.has(game);
 const current = room => room.players[room.index];
 const integerIn = (value, first, last) => Number.isInteger(value) && value >= first && value <= last;
@@ -71,6 +72,7 @@ export function applyAction(room, account, input, now, roll = randomInt, wallets
       if (room.game === 'davinci') davinciAction(room, player, input, now);
       if (room.game === 'bluemarble') bluemarbleAction(room, player, input, now, roll);
       if (room.game === 'jeungyut') jeungYutAction(room, player, input, roll, now);
+      if (room.game === 'splendor') splendorAction(room, player, input, now);
     }
   }
   room.revision++;
@@ -125,6 +127,9 @@ function start(room, roll, now, wallets) {
       break;
     case 'jeungyut':
       startJeungYut(room, roll);
+      break;
+    case 'splendor':
+      startSplendor(room, roll, now);
       break;
   }
 }
@@ -277,6 +282,7 @@ export function expireRoom(room, now, roll = randomInt) {
   else if (room.game === 'davinci') expireDavinci(room, now);
   else if (room.game === 'bluemarble') expireBluemarble(room, now, roll);
   else if (room.game === 'jeungyut') expireJeungYut(room, now, roll);
+  else if (room.game === 'splendor') expireSplendor(room, now);
   else return false;
   room.revision++;
   return true;
@@ -476,5 +482,6 @@ export function roomView(room, id) {
   if (view.game === 'davinci') davinciView(view, id);
   if (view.game === 'bluemarble') bluemarbleView(view);
   if (view.game === 'jeungyut') jeungYutView(view);
+  if (view.game === 'splendor') splendorView(view, id);
   return view;
 }
