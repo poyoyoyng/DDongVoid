@@ -116,6 +116,9 @@ internal static class JeungYutUiChecks
                 var moving = game.Phase is JeungYut.Roll or JeungYut.Move && game.Throws == 0;
                 Assert(Find<Grid>((DependencyObject)w.Content).Count(g => g.Tag is string tag && tag.StartsWith("tray:")) == game.Players.Sum(p => p.Tokens.Count),
                     "말판 아래에 모든 말을 색깔별 동그라미로 표시");
+                // The dialog drags the window from any empty spot, so the circles must sit inside the area it leaves to its own clicks.
+                Assert(Find<Grid>((DependencyObject)w.Content).Where(g => g.Tag is string tag && tag.StartsWith("tray:")).All(g => Find<WrapPanel>((DependencyObject)w.Content).Single(p => p.Name == "YutTrays").IsAncestorOf(g)),
+                    "말 동그라미는 창 끌기에 가로채이지 않는 영역에 있음");
                 Button? button = null;
                 if (moving)
                 {

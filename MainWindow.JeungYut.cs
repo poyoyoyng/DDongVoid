@@ -364,7 +364,7 @@ public partial class MainWindow
             layout.ColumnDefinitions.Add(new ColumnDefinition());
             var board = YutBoard(room, game, myTurn);
             // Everyone's pieces as colored circles right under the board, where they are easy to press.
-            var trays = new WrapPanel { Width = YutBoardSide, Margin = new Thickness(0, 5, 0, 0) };
+            var trays = new WrapPanel { Name = "YutTrays", Width = YutBoardSide, Margin = new Thickness(0, 5, 0, 0) };
             foreach (var seat in JeungYut.TurnOrder(room.Players.Count)) trays.Children.Add(YutTray(room, seat, game.Players[seat]));
             layout.Children.Add(new StackPanel { Children = { board, trays } });
             var side = new StackPanel { Margin = new Thickness(6, 0, 0, 0) };

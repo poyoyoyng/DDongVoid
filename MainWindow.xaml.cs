@@ -1025,8 +1025,8 @@ public partial class MainWindow : Window
                 System.Windows.Controls.Primitives.TextBoxBase or PasswordBox or
                 System.Windows.Controls.Primitives.RangeBase or System.Windows.Controls.Primitives.Selector)
                 return;
-            // The yut board takes its own clicks and drags (picking a piece, pulling a flick).
-            if (item is FrameworkElement { Name: "YutBoard" }) return;
+            // The yut board and the piece circles under it take their own clicks and drags (picking a piece, pulling a flick).
+            if (item is FrameworkElement { Name: "YutBoard" or "YutTrays" }) return;
         }
         e.Handled = true;
         DragMove();
