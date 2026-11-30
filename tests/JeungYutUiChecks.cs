@@ -265,6 +265,15 @@ internal static class JeungYutUiChecks
                 typeof(MainWindow).GetMethod("AddYutThrowStage", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(host, [sticksGame, roll, "a"]);
                 Assert(((StackPanel)((StackPanel)((Border)dialog.Children[0]).Child).Children[0]).Children.Count == sticks, $"윷가락 {sticks}개면 던지는 연출도 {sticks}개");
             }
+            // 이도류 lands two results from one throw: both sets of sticks and both results are shown.
+            sticksGame.Players[0].Sticks = null; var dualRoll = new JeungYutRoll { Owner = 0, Value = 2, Second = 1 };
+            dialog.Children.Clear();
+            typeof(MainWindow).GetMethod("AddYutThrow", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(host, [sticksGame, dualRoll]);
+            var dualRow = (StackPanel)((Border)dialog.Children[0]).Child;
+            Assert(dualRow.Children.OfType<Border>().Count() == 8 && Find<TextBlock>(dualRow).Any(t => t.Text == "개 + 도!"), "이도류 결과는 윷가락 두 벌과 '개 + 도!'로 표시");
+            dialog.Children.Clear();
+            typeof(MainWindow).GetMethod("AddYutThrowStage", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(host, [sticksGame, dualRoll, "a"]);
+            Assert(((StackPanel)((StackPanel)((Border)dialog.Children[0]).Child).Children[0]).Children.Count == 8, "이도류는 던지는 연출에도 윷가락 두 벌");
             Set(host, "rankingGame", Enum.Parse(typeof(MainWindow).GetNestedType("RankingGame", BindingFlags.NonPublic)!, "JeungYut"));
             Call(host, "ShowRankings");
             Wait(() => Find<TextBlock>((DependencyObject)host.Content).Any(t => t.Text.StartsWith("내 순위  1위")));

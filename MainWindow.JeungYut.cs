@@ -602,27 +602,34 @@ public partial class MainWindow
             AddButton($"{o.Reserve + 1}번 → {o.Target + 1}번에 업고 턴 종료", () => YutPlay(room, new() { Type = "recruit", Reserve = o.Reserve, Target = o.Target }));
     }
     // As many sticks as the thrower holds (등가교환 3 · 짐덩이와 복덩이 5 · 과유불급 6). 모 shows every stick round and 과유불급's 꽝 every stick flat.
-    private static (int Count, int Flat) YutSticks(JeungYutState game, JeungYutRoll roll)
+    private static (int Count, int Flat) YutSticks(JeungYutState game, JeungYutRoll roll, int value)
     {
         var count = game.Players[roll.Owner].Sticks ?? 4;
-        return (count, roll.Value switch { -1 => 1, 5 => 0, 0 => count, var value => Math.Min(value, count) });
+        return (count, value switch { -1 => 1, 5 => 0, 0 => count, _ => Math.Min(value, count) });
     }
+    // 이도류 lands two results from one throw; both are shown, side by side.
+    private static List<int> YutRollValues(JeungYutRoll roll) => roll.Second is int second ? [roll.Value, second] : [roll.Value];
+    private static string YutRollLabel(JeungYutRoll roll) => string.Join(" + ", YutRollValues(roll).Select(JeungYut.Label)) + "!";
+    private static string YutRollMoves(JeungYutRoll roll) => string.Join(" · ", YutRollValues(roll).Select(v => v < 0 ? "뒤로 1칸" : $"{v}칸"));
     // The thrower's sticks with the result: flat faces up count the move, a marked flat stick alone is 빽도.
     private void AddYutThrow(JeungYutState game, JeungYutRoll roll)
     {
-        var (count, flat) = YutSticks(game, roll);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-        for (var i = 0; i < count; i++)
+        foreach (var (value, set) in YutRollValues(roll).Select((v, k) => (v, k)))
         {
-            var stick = new Border { Width = 9, Height = 30, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 3, 0), BorderThickness = new Thickness(1),
-                BorderBrush = Theme.Paint("#B88A3E"), Background = Theme.Paint(i < flat ? "#F7F7F2" : "#5B4220") };
-            if (roll.Value == -1 && i == 0)
-                stick.Child = new Ellipse { Width = 5, Height = 5, Fill = Theme.Paint("#E5484D"), VerticalAlignment = VerticalAlignment.Center };
-            row.Children.Add(stick);
+            var (count, flat) = YutSticks(game, roll, value);
+            for (var i = 0; i < count; i++)
+            {
+                var stick = new Border { Width = 9, Height = 30, CornerRadius = new CornerRadius(4), Margin = new Thickness(set > 0 && i == 0 ? 10 : 0, 0, 3, 0), BorderThickness = new Thickness(1),
+                    BorderBrush = Theme.Paint("#B88A3E"), Background = Theme.Paint(i < flat ? "#F7F7F2" : "#5B4220") };
+                if (value == -1 && i == 0)
+                    stick.Child = new Ellipse { Width = 5, Height = 5, Fill = Theme.Paint("#E5484D"), VerticalAlignment = VerticalAlignment.Center };
+                row.Children.Add(stick);
+            }
         }
         var text = new StackPanel { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = $"{JeungYut.Label(roll.Value)}!", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Theme.Paint("#FFE29A") });
-        text.Children.Add(new TextBlock { Text = $"{game.Players[roll.Owner].Name} · {(roll.Reroll ? "다시 던진 결과" : "던진 결과")} · {(roll.Value < 0 ? "뒤로 1칸" : $"{roll.Value}칸")}" +
+        text.Children.Add(new TextBlock { Text = YutRollLabel(roll), FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Theme.Paint("#FFE29A") });
+        text.Children.Add(new TextBlock { Text = $"{game.Players[roll.Owner].Name} · {(roll.Reroll ? "다시 던진 결과" : "던진 결과")} · {YutRollMoves(roll)}" +
             (roll.Extra > 0 ? $" · {roll.Extra}번 더 던져요!" : ""), FontSize = 10.5, Foreground = Theme.Paint("#C9D6CF"), TextWrapping = TextWrapping.Wrap });
         row.Children.Add(text);
         DialogContent.Children.Add(new Border { Name = "YutThrow", Child = row });
@@ -805,7 +812,9 @@ public partial class MainWindow
                 if (YutHiddenStack(owner, stack.Key)) continue;
                 var tokens = stack.ToList(); var n = JeungYut.Nodes[stack.Key];
                 var lead = tokens[0].Id;
-                var isMine = owner == game.Active && (picking || flicking);
+                // A held group (잠깐! · 영역 전개) can still be picked for a skill, but not flicked.
+                var held = tokens.Any(t => JeungYut.IsFrozen(game.Players[owner], t));
+                var isMine = owner == game.Active && (picking || flicking && !held);
                 var selected = isMine && yutSelectedToken is int pick && tokens.Any(t => t.Id == pick);
                 var piece = new Grid { Width = 72, Height = 72, Tag = $"piece:{owner}:{lead}",
                     ToolTip = $"{room.Players[owner].Id} · {string.Join("·", tokens.Select(t => t.Id + 1))}번 말{(tokens.Count > 1 ? $" ({tokens.Count}개 업힘)" : "")}" };
@@ -813,7 +822,7 @@ public partial class MainWindow
                 // Rings for a shield, a soul inside and a piece held in place.
                 if (tokens.Any(t => t.Soul)) piece.Children.Add(new Ellipse { Width = 72, Height = 72, Stroke = Theme.Paint("#8B5CF6"), StrokeThickness = 4, StrokeDashArray = [1.5, 2] });
                 if (tokens.Any(t => t.Shielded)) piece.Children.Add(new Ellipse { Width = 66, Height = 66, Stroke = Theme.Paint("#D99A00"), StrokeThickness = 5 });
-                if (tokens.Any(t => JeungYut.IsFrozen(game.Players[owner], t))) piece.Children.Add(new Ellipse { Width = 58, Height = 58, Stroke = Fixed(191, 230, 245), StrokeThickness = 5, StrokeDashArray = [1, 1.2] });
+                if (held) piece.Children.Add(new Ellipse { Width = 58, Height = 58, Stroke = Fixed(191, 230, 245), StrokeThickness = 5, StrokeDashArray = [1, 1.2] });
                 if (tokens.Count > 1) piece.Children.Add(new Ellipse { Width = 62, Height = 62, Stroke = Theme.Paint(YutPieceFill[owner]), StrokeThickness = 4 });
                 piece.Children.Add(new Ellipse { Width = 52, Height = 52, Fill = Theme.Paint(YutPieceFill[owner]), Stroke = Brushes.White, StrokeThickness = 4 });
                 piece.Children.Add(new TextBlock { Text = tokens.Count > 1 ? $"×{tokens.Count}" : (lead + 1).ToString(), FontSize = 26, FontWeight = FontWeights.Bold,

@@ -293,17 +293,22 @@ public partial class MainWindow
         // Sticks on the left and the result on the right keep the stage short enough to sit under the board.
         var stage = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         var sticks = new StackPanel { Orientation = Orientation.Horizontal, Height = 74, Margin = new Thickness(0, 0, 14, 0) };
-        var (count, flat) = YutSticks(game, roll);
-        for (var i = 0; i < count; i++)
+        // 이도류 throws two sets; the second lands a little apart from the first. `i` counts sticks across both for the tumbling.
+        var faces = YutRollValues(roll).SelectMany((value, set) =>
         {
-            var face = !revealed || i < flat;
+            var (count, flat) = YutSticks(game, roll, value);
+            return Enumerable.Range(0, count).Select(k => (Value: value, First: set > 0 && k == 0, K: k, Flat: k < flat));
+        }).ToList();
+        for (var i = 0; i < faces.Count; i++)
+        {
+            var face = !revealed || faces[i].Flat;
             var stick = new Border
             {
-                Width = 13, Height = 50, CornerRadius = new CornerRadius(6.5), Margin = new Thickness(6, 0, 6, 0), BorderThickness = new Thickness(1.5),
+                Width = 13, Height = 50, CornerRadius = new CornerRadius(6.5), Margin = new Thickness(faces[i].First ? 18 : 6, 0, 6, 0), BorderThickness = new Thickness(1.5),
                 BorderBrush = Theme.Paint("#B88A3E"), Background = Theme.Paint(!revealed ? "#DCB36A" : face ? "#F7F7F2" : "#5B4220"),
                 VerticalAlignment = VerticalAlignment.Center, RenderTransformOrigin = new Point(.5, .5),
             };
-            if (revealed && roll.Value == -1 && i == 0)
+            if (revealed && faces[i].Value == -1 && faces[i].K == 0)
                 stick.Child = new Ellipse { Width = 7, Height = 7, Fill = Theme.Paint("#E5484D"), VerticalAlignment = VerticalAlignment.Center };
             else if (revealed && face)
                 stick.Child = new TextBlock { Text = "×\n×\n×", FontSize = 8, LineHeight = 10, Foreground = Theme.Paint("#B88A3E"), TextAlignment = TextAlignment.Center,
@@ -330,9 +335,9 @@ public partial class MainWindow
         var outcome = new StackPanel { VerticalAlignment = VerticalAlignment.Center, MinWidth = 130, RenderTransformOrigin = new Point(0, .5) };
         outcome.Children.Add(new TextBlock { Text = $"{owner} · {(revealed ? roll.Reroll ? "다시 던진 결과" : "던진 결과" : "윷 던지기")}", FontSize = 10.5,
             Foreground = Theme.Paint("#91AB9C"), TextTrimming = TextTrimming.CharacterEllipsis });
-        outcome.Children.Add(new TextBlock { Text = revealed ? $"{JeungYut.Label(roll.Value)}!" : "윷이 구르는 중…", FontSize = revealed ? 26 : 14, FontWeight = FontWeights.Bold,
+        outcome.Children.Add(new TextBlock { Text = revealed ? YutRollLabel(roll) : "윷이 구르는 중…", FontSize = revealed ? 26 : 14, FontWeight = FontWeights.Bold,
             Foreground = Theme.Paint(revealed ? "#FFE29A" : "#EDF4F0"), Margin = new Thickness(0, revealed ? 0 : 4, 0, revealed ? 0 : 4) });
-        outcome.Children.Add(new TextBlock { Text = revealed ? (roll.Value < 0 ? "뒤로 1칸" : $"{roll.Value}칸 이동") + (roll.Extra > 0 ? $" · {roll.Extra}번 더 던져요!" : "") : "어떤 수가 나올까요?",
+        outcome.Children.Add(new TextBlock { Text = revealed ? YutRollMoves(roll) + (YutRollValues(roll).All(v => v >= 0) ? " 이동" : "") + (roll.Extra > 0 ? $" · {roll.Extra}번 더 던져요!" : "") : "어떤 수가 나올까요?",
             FontSize = 11, Foreground = Theme.Paint("#C9D6CF") });
         if (revealed)
         {

@@ -100,6 +100,8 @@ public sealed class JeungYutRoll
     public int Value { get; set; }
     public int Extra { get; set; }
     public bool Reroll { get; set; }
+    // 이도류's second result from the same throw.
+    public int? Second { get; set; }
 }
 
 public sealed class JeungYutFlick
@@ -207,7 +209,7 @@ public sealed class JeungYutState
     public int Revision { get; set; }
 }
 
-// The web 증윷 (augmented yut) rules ported as they are: the same board, throws, 79 augments, shared drafts and log messages.
+// The web 증윷 (augmented yut) rules ported as they are: the same board, throws, augments, shared drafts and log messages.
 // Randomness comes only from the `rng` passed in, so tests can replay a game exactly.
 public static class JeungYut
 {
@@ -230,7 +232,7 @@ public static class JeungYut
         new("stride", "⇉", "세 번째 큰 걸음", "silver", "기동", "내 3·6·9…번째 턴의 첫 전진 이동 거리가 1칸 늘어납니다."),
         new("hunter", "⌖", "추격 본능", "gold", "공격", "잡기에 성공할 때마다 다음 전진 이동 거리가 1칸 늘어납니다. 누적은 최대 2칸입니다."),
         new("solo", "♟", "나 홀로 산책", "silver", "기동", "업지 않은 말 하나를 도로 움직이면 1칸 더 갑니다."),
-        new("comeback", "⤴", "다시 출발", "silver", "재기", "잡혔던 말은 대기에서 다시 출발할 때 딱 한 번 2칸 더 갑니다."),
+        new("comeback", "⤴", "다시 출발", "silver", "재기", "어떤 이유로든 죽어서 대기로 돌아간 말은 다시 출발할 때 딱 한 번 2칸 더 갑니다."),
         new("forward", "↑", "앞으로만", "silver", "안정", "내 빽도 결과가 모두 도로 바뀝니다."),
         new("finish", "⚑", "완주의 기세", "gold", "연계", "말을 완주시키면 추가 던지기 1회를 얻습니다. 한 턴에 한 번 발동합니다."),
         new("dopamine", "↟", "도파민장아찌", "gold", "선불 쾌감", "선택한 턴부터 내 7턴 동안 전진 이동 +1칸, 이후 10턴 동안 −1칸입니다. 상대 잡기·내 말 완주 한 번마다 디버프가 1턴 줄어듭니다. 버프 중 성공도 미리 차감하며, 디버프 종료 후 정상 이동합니다. 빽도는 그대로입니다."),
@@ -266,7 +268,7 @@ public static class JeungYut
         new("reaper", "☠", "사신", "prism", "소환", "고르는 순간 중앙에 죽지 않는 사신을 부릅니다. 내 차례가 시작될 때마다 사신이 가장 가까운 상대 말 쪽으로 1칸 움직이고, 도착한 칸의 상대 말을 대기로 보냅니다."),
         new("backcow", "♉", "소 뒷걸음질", "prism", "특수 승리", "빽도로 상대의 1번 말을 잡으면 즉시 승리합니다."),
         new("hand", "☜", "손은 눈보다 빠르다", "gold", "조작", "판당 1회, 던지기 대신 원하는 결과(빽도~모)를 냅니다. 윷·모면 한 번 더 던집니다."),
-        new("sneak", "↺", "슬쩍!", "silver", "조작", "판당 2회, 아직 쓰지 않은 내 결과 하나의 윷가락 한 개를 뒤집어 한 단계 바꿉니다(예: 걸 → 개 또는 윷)."),
+        new("sneak", "↺", "슬쩍!", "silver", "조작", "판당 2회, 아직 쓰지 않은 내 결과 하나를 한 단계 올리거나 내립니다(빽도 ↔ 도 ↔ 개 ↔ 걸 ↔ 윷 ↔ 모)."),
         new("timetravel", "⌛", "시간 여행", "silver", "이동", "판당 1회, 판 위 내 말뭉치를 지나온 길로 1~3칸 되돌립니다. 도착한 칸의 상대 말은 잡습니다."),
         new("score", "♫", "악보가 완성되었다!", "prism", "특수 승리", "이번 판에서 내가 빽도·도·개·걸·윷·모를 모두 한 번 이상 던져 내면 즉시 승리합니다."),
         new("assassin", "†", "암살자의 영혼", "gold", "함정", "판당 2회, 판 위 내 말뭉치에 영혼을 넣습니다. 그 말을 지나쳐 가는 상대 말뭉치는 대기로 돌아가고 영혼은 사라집니다."),
@@ -360,8 +362,12 @@ public static class JeungYut
     public static int Uses(JeungYutPlayer p, string id) => p.Uses.GetValueOrDefault(id);
     public static int DraftsOf(JeungYutPlayer p) => p.Drafts ?? p.Augments.Count;
 
+    // Whose turn is being played: during the shared draft that is the first player, even while another seat picks as the active one.
+    private static int TurnHolder(JeungYutState s) => s.Phase == DraftPhase ? s.First ?? s.Active : s.Active;
+    // The turn that counts as "now" for seat i: the one being played, or else that seat's next turn.
+    private static int TurnNow(JeungYutState s, int i) => s.Players[i].Turn + (i == TurnHolder(s) ? 0 : 1);
     public static int DopamineTurnsLeft(JeungYutPlayer p) =>
-        p.Augments.Contains("dopamine") && p.DopamineStart is int start ? Math.Max(0, 7 - (p.Turn - start)) : 0;
+        p.Augments.Contains("dopamine") && p.DopamineStart is int start ? Math.Clamp(7 - (p.Turn - start), 0, 7) : 0;
     public static int DopamineDebuffTurnsLeft(JeungYutPlayer p)
     {
         if (!p.Augments.Contains("dopamine") || p.DopamineStart is not int start) return 0;
@@ -403,12 +409,26 @@ public static class JeungYut
         }
         return picked;
     }
-    private static readonly string[][] Exclusive = [["choice", "banchan", "moordo"], ["choice", "dual"], ["trade", "bundle", "excess"]];
+    // Augments in one set are never offered to a player who holds another from it, because one would override or break the other.
+    private static readonly string[][] Exclusive =
+    [
+        ["choice", "banchan", "moordo"], ["choice", "dual"], ["trade", "bundle", "excess"],
+        // Throw rules that replace the sticks, or turn 모 into 도.
+        ["moordo", "banchan", "trade", "bundle", "excess"], ["dual", "moordo", "banchan"],
+        // A picked result would skip 이도류 · 앞으로만, or hand 777 a sure win.
+        ["hand", "dual"], ["hand", "forward"], ["hand", "lucky7"], ["copy", "dual"], ["copy", "forward"], ["loner", "lucky7"],
+        // Ways of stacking my own pieces that 카니발리즘 forbids.
+        ["cannibal", "recruit"], ["cannibal", "piggy"], ["cannibal", "bonfire"], ["cannibal", "insurance"], ["cannibal", "friend"],
+        // Three pieces can never make four.
+        ["trade", "tower"], ["trade", "line"],
+    ];
     private static IEnumerable<JeungYutAugment> AvailableAugments(JeungYutState s)
     {
         var p = s.Players[s.Active];
         return Augments.Where(a => !Has(s, s.Active, a.Id) && !Exclusive.Any(set => set.Contains(a.Id) && set.Any(other => other != a.Id && Has(s, s.Active, other)))
-            && !(a.Id == "score" && !s.Backdo) && !(a.Id == "marathon" && !p.Tokens.Any(t => Position(t) == Home)));
+            && !(a.Id == "score" && !s.Backdo) && !(a.Id == "marathon" && !p.Tokens.Any(t => Position(t) == Home))
+            // The board holds one reaper.
+            && !(a.Id == "reaper" && s.Players.Any(q => q.Augments.Contains("reaper"))));
     }
     // Runs fn as if seat i were the active player, so augment code written for "my turn" works during the shared draft.
     private static T As<T>(JeungYutState s, int i, Func<T> fn)
@@ -492,7 +512,8 @@ public static class JeungYut
     {
         for (var guard = 0; s.Players[s.Active].Skip > 0 && guard < 12; guard++)
         {
-            var q = s.Players[s.Active]; q.Skip--; Note(s, $"{q.Name} · 차례를 건너뜁니다."); s.Active = NextSeat(s, s.Active); s.Round++;
+            // The next seat starts its own pair of 메아리 turns, so it does not lose its second one.
+            var q = s.Players[s.Active]; q.Skip--; Note(s, $"{q.Name} · 차례를 건너뜁니다."); s.Active = NextSeat(s, s.Active); s.Round++; s.EchoRepeat = false;
         }
         var p = s.Players[s.Active];
         p.Turn++; p.Rerolled = false; p.StrideUsed = false; p.FinishUsed = false; p.TurnValues = []; s.Throws = 1; s.Pending = []; s.Flick = null;
@@ -569,7 +590,7 @@ public static class JeungYut
     private static void AfterDraft(JeungYutState s)
     {
         var p = s.Active;
-        s.Phase = Has(s, p, "flick") && s.Players[p].Turn % 4 == 0 && s.Players[p].Tokens.Any(OnBoard) &&
+        s.Phase = Has(s, p, "flick") && s.Players[p].Turn % 4 == 0 && s.Players[p].Tokens.Any(t => OnBoard(t) && !Group(s, p, t.Id).Any(x => Frozen(s.Players[p], x))) &&
             s.Players.Where((_, i) => i != p).Any(other => other.Tokens.Any(OnBoard)) ? FlickPhase : Roll;
     }
     private static void Win(JeungYutState s, int p, string reason)
@@ -589,10 +610,10 @@ public static class JeungYut
         if (Has(s, p, "kim") && player.KimDoneTurn is int kimDone && kimDone <= player.KimUntil) { Win(s, p, "김첨지 · 6턴 안에 완주"); return; }
         var board = s.Players.SelectMany((x, i) => x.Tokens.Where(OnBoard).Select(t => (I: i, Node: Position(t)))).ToList();
         if (Has(s, p, "alone") && board.Count > 1 && board.All(x => x.I == p && x.Node == board[0].Node)) { Win(s, p, "천상천하 유아독존"); return; }
-        var pos = tokens.Select(Position).ToList();
-        if (Has(s, p, "tower") && OnBoard(pos[0]) && pos.All(x => x == pos[0])) { Win(s, p, $"사단 합체 · 말 {tokens.Count}개 업기"); return; }
-        if (Has(s, p, "line") && pos.Distinct().Count() == 4 && pos.All(OnBoard) &&
-            Lines.Any(l => Enumerable.Range(0, Math.Max(0, l.Length - 3)).Any(i => l.Skip(i).Take(4).All(pos.Contains))))
+        // Four of my pieces, however many I hold (짐덩이와 복덩이 has a fifth that may be anywhere).
+        var pos = tokens.Select(Position).Where(OnBoard).ToList();
+        if (Has(s, p, "tower") && pos.GroupBy(x => x).Any(x => x.Count() >= 4)) { Win(s, p, "사단 합체 · 말 4개 업기"); return; }
+        if (Has(s, p, "line") && Lines.Any(l => Enumerable.Range(0, Math.Max(0, l.Length - 3)).Any(i => l.Skip(i).Take(4).All(node => pos.Count(x => x == node) == 1))))
             Win(s, p, "일렬횡대 · 연속 4칸");
     }
     private static bool Jinxed(JeungYutPlayer p) => p.JinxUntil >= p.Turn && p.Turn > 0;
@@ -709,7 +730,9 @@ public static class JeungYut
         var reserves = p.Tokens.Where(t => Position(t) == Home).ToList(); var runners = p.Tokens.Where(OnBoard).ToList();
         return [.. reserves.SelectMany(reserve => runners.Select(target => new JeungYutRecruit(reserve.Id, target.Id)))];
     }
-    private static int Occupant(JeungYutState s, string node) => s.Players.FindIndex(p => p.Tokens.Any(t => Position(t) == node));
+    // Who stands on node, leaving out the pieces in `moving` (an attacker that is about to leave its square).
+    private static int Occupant(JeungYutState s, string node, ICollection<JeungYutToken>? moving = null) =>
+        s.Players.FindIndex(p => p.Tokens.Any(t => Position(t) == node && (moving is null || !moving.Contains(t))));
     private static int Finished(JeungYutPlayer p) => p.Tokens.Count(t => t.Done);
     private static bool MyTurnPhase(JeungYutState s) => s.Winner is null && s.Phase is Roll or Move;
     public static List<string> TrapOptions(JeungYutState s)
@@ -756,7 +779,7 @@ public static class JeungYut
     }
     private static void ApplyJinx(JeungYutState s, int target)
     {
-        var victim = s.Players[target]; victim.JinxUntil = victim.Turn + 3;
+        var victim = s.Players[target]; victim.JinxUntil = TurnNow(s, target) + 2;
         Note(s, $"{s.Players[s.Active].Name}의 징크스! {victim.Name}은 다음 3턴 동안 윷·모가 걸로 바뀝니다.");
     }
     private static void Shove(JeungYutState s, JeungYutToken moved)
@@ -764,6 +787,8 @@ public static class JeungYut
         var ahead = Position(Walk(moved, 1)); if (!OnBoard(ahead)) return;
         var victim = Occupant(s, ahead); if (victim < 0 || victim == s.Active) return;
         var tokens = s.Players[victim].Tokens.Where(t => Position(t) == ahead).ToList(); if (tokens[0].Path.Count < 3) return;
+        // A held piece (잠깐! · 영역 전개) stays put.
+        if (tokens.Any(t => Frozen(s.Players[victim], t))) return;
         var back = Walk(Walk(tokens[0], -1), -1); var at = Occupant(s, Position(back)); if (at != -1 && at != victim) return;
         foreach (var t in tokens) t.Path = [.. back.Path];
         Note(s, $"{s.Players[s.Active].Name}: “비켜 비켜!” {s.Players[victim].Name}의 말 {tokens.Count}개를 2칸 뒤로 밀었습니다.");
@@ -772,7 +797,7 @@ public static class JeungYut
     {
         var p = s.Players[s.Active];
         p.Augments.Add(id); if (id == "shield") p.Shields = 2;
-        if (id == "dopamine") { p.DopamineStart = p.Turn; p.DopamineRelief = 0; }
+        if (id == "dopamine") { p.DopamineStart = TurnNow(s, s.Active); p.DopamineRelief = 0; }
         if (id == "aunt") p.Immunity = 3;
         if (id == "recruit") p.RecruitUsed = false;
         if (id == "copy") p.Copies = 3;
@@ -801,7 +826,7 @@ public static class JeungYut
             for (var j = 0; j < s.Players.Count; j++)
             {
                 var tokens = s.Players[j].Tokens.Where(t => Diagonal.Contains(Position(t))).ToList(); if (tokens.Count == 0) continue;
-                if (j == s.Active) { foreach (var t in tokens) { t.Path = []; t.Returning = true; } n += tokens.Count; }
+                if (j == s.Active) { Fall(s, j, tokens); n += tokens.Count; }
                 else n += Bury(s, s.Active, j, tokens);
             }
             Note(s, $"{p.Name}: 크고 빨간 버튼을 눌렀습니다! 지름길의 말 {n}개가 쓰러졌습니다.");
@@ -818,7 +843,7 @@ public static class JeungYut
             if (runners.Count > 0)
             {
                 var (j, t) = runners[0]; var q = s.Players[j];
-                foreach (var x in q.Tokens.Where(x => Position(x) == Position(t)).ToList()) x.FrozenUntil = q.Turn + 2;
+                foreach (var x in q.Tokens.Where(x => Position(x) == Position(t)).ToList()) x.FrozenUntil = TurnNow(s, j) + 1;
                 Note(s, $"{p.Name}: “잠깐!” {q.Name}의 가장 앞선 말이 2턴 동안 묶였습니다.");
             }
         }
@@ -831,8 +856,14 @@ public static class JeungYut
         if (id == "reaper") { s.Reaper = new() { Node = "c", Owner = s.Active }; Note(s, $"{p.Name}이(가) 중앙에 사신을 불렀습니다."); }
         if (id == "chance")
         {
-            var extra = Sample(AvailableAugments(s).Select(a => a.Id).Where(x => x is not ("jinx" or "objection" or "chance")), 4, rng);
-            foreach (var more in extra) GainAugment(s, more, rng);
+            // One at a time, so each pick rules out what it cannot be held with.
+            var extra = new List<string>();
+            for (var k = 0; k < 4; k++)
+            {
+                var more = Sample(AvailableAugments(s).Select(a => a.Id).Where(x => x is not ("jinx" or "objection" or "chance")), 1, rng);
+                if (more.Count == 0) break;
+                extra.Add(more[0]); GainAugment(s, more[0], rng);
+            }
             Note(s, $"{p.Name}의 역전 찬스! {string.Join(" · ", extra.Select(x => AugmentOf(x).Name))}");
         }
         if (id == "piggy")
@@ -854,7 +885,7 @@ public static class JeungYut
             var runner = p.Tokens.Where(t => !t.Done).OrderByDescending(t => t.Path.Count).ThenBy(t => t.Id).FirstOrDefault();
             if (runner is not null)
             {
-                p.KimToken = runner.Id; p.KimUntil = p.Turn + 5;
+                p.KimToken = runner.Id; p.KimUntil = TurnNow(s, s.Active) + 5;
                 Note(s, $"{p.Name}의 {runner.Id + 1}번 말이 김첨지가 됐습니다. {p.KimUntil}번째 턴까지 완주하면 승리!");
             }
         }
@@ -866,14 +897,18 @@ public static class JeungYut
         }
         if (id == "trade")
         {
-            // The piece left behind is a waiting one when possible; pieces are renumbered so their numbers stay their places.
-            int Keep(JeungYutToken t) => t.Id == p.KimToken ? 1 : 0;
+            // The piece left behind is a waiting one when possible, never one another augment names; pieces are renumbered so their numbers
+            // stay their places, and everything that names a piece follows it.
+            int Keep(JeungYutToken t) => t.Id == p.KimToken || t.Id == p.Marathon || t.Id == p.Vanguard || t.Id == p.Domain?.Token || p.Bonfire?.Ids.Contains(t.Id) == true ? 1 : 0;
             var gone = p.Tokens.Where(t => !t.Done).OrderBy(Keep).ThenBy(t => Position(t) == Home ? 0 : 1).ThenBy(t => t.Path.Count).ThenByDescending(t => t.Id).FirstOrDefault();
             if (gone is not null)
             {
                 p.Tokens.Remove(gone);
                 var renumber = p.Tokens.Select((t, i) => (t.Id, i)).ToDictionary(x => x.Id, x => x.i);
-                if (p.KimToken is int kim) p.KimToken = renumber.TryGetValue(kim, out var moved) ? moved : null;
+                int? Follow(int? id) => id is int old && renumber.TryGetValue(old, out var moved) ? moved : null;
+                p.KimToken = Follow(p.KimToken); p.Marathon = Follow(p.Marathon); p.Vanguard = Follow(p.Vanguard);
+                if (p.Domain is { } domain) { if (Follow(domain.Token) is int kept) domain.Token = kept; else p.Domain = null; }
+                if (p.Bonfire is { } fire) { fire.Ids = [.. fire.Ids.Select(x => Follow(x)).OfType<int>()]; if (fire.Ids.Count == 0) p.Bonfire = null; }
                 for (var i = 0; i < p.Tokens.Count; i++) p.Tokens[i].Id = i;
             }
             p.Sticks = 3; Note(s, $"{p.Name}: “등가교환!” 말 1개와 윷가락 1개를 내려놓았습니다.");
@@ -895,7 +930,14 @@ public static class JeungYut
         AfterDeath(s, killer, vi, dead, null, true);
         return dead.Count;
     }
-    private static void AfterDeath(JeungYutState s, int killer, int vi, List<JeungYutToken> dead, string? avoid, bool revive)
+    // My own pieces knocked down by my own doing (빨간 버튼 · 필살기 · 희생 · 성배 · 라스트 댄스 · 카니발리즘 · 알까기 빗나감): they still die like any other.
+    private static void Fall(JeungYutState s, int vi, List<JeungYutToken> tokens)
+    {
+        foreach (var t in tokens) { t.Path = []; t.Done = false; t.Returning = true; }
+        AfterDeath(s, vi, vi, tokens, null, false);
+    }
+    // Every death ends up here: a dead piece loses its soul, shield and hold, and comes back with 다시 출발.
+    private static void AfterDeath(JeungYutState s, int killer, int vi, List<JeungYutToken> dead, string? avoid, bool revive, ICollection<JeungYutToken>? moving = null)
     {
         if (dead.Count == 0) return;
         var victim = s.Players[vi]; var k = s.Players[killer];
@@ -913,7 +955,7 @@ public static class JeungYut
         }
         if (victim.Domain is { } domain && dead.Any(t => t.Id == domain.Token)) { victim.Domain = null; Note(s, $"{victim.Name}의 영역 전개가 깨졌습니다."); }
         var fire = victim.Bonfire; var back = fire is null ? [] : dead.Where(t => fire.Ids.Contains(t.Id)).ToList();
-        if (revive && back.Count > 0 && fire!.Node != avoid && Occupant(s, fire.Node) is var at && (at == -1 || at == vi))
+        if (revive && back.Count > 0 && fire!.Node != avoid && Occupant(s, fire.Node, moving) is var at && (at == -1 || at == vi))
         {
             foreach (var t in back) { t.Path = [.. fire.Path]; t.Returning = false; }
             victim.Bonfire = null; Note(s, $"{victim.Name}의 화톳불! 말 {back.Count}개가 부활했습니다.");
@@ -941,18 +983,23 @@ public static class JeungYut
         if (value == 0) { Note(s, $"{p.Name} · 과유불급! 꽝"); return 0; }
         var extra = thrown ? ExtraThrows(s, value) : 0; s.Throws += extra;
         s.Pending.Add(new() { Id = s.NextId++, Value = value });
-        if (thrown && value == 5 && p.ChaliceTurn == p.Turn)
-        {
-            var tokens = p.Tokens.Where(OnBoard).ToList();
-            foreach (var t in tokens) { t.Path = []; t.Returning = true; }
-            s.Pending = []; s.Throws = 0; Note(s, $"{p.Name} · 독이 든 성배! 모가 나와 판 위의 말 {tokens.Count}개가 쓰러졌습니다.");
-        }
-        return extra;
+        return thrown && Poisoned(s, value) ? 0 : extra;
     }
-    private static List<int> Flips(int value)
+    // 독이 든 성배: a 모 thrown (or thrown again) in the turn the cup was drunk knocks down every piece on the board and ends the turn.
+    private static bool Poisoned(JeungYutState s, int value)
     {
-        var count = value == 5 ? 0 : value == -1 ? 1 : value;
-        return [.. new[] { count - 1, count + 1 }.Where(c => c is >= 0 and <= 4).Select(c => c == 0 ? 5 : c)];
+        var p = s.Players[s.Active];
+        if (value != 5 || p.ChaliceTurn != p.Turn) return false;
+        var tokens = p.Tokens.Where(OnBoard).ToList(); Fall(s, s.Active, tokens);
+        s.Pending = []; s.Throws = 0; Note(s, $"{p.Name} · 독이 든 성배! 모가 나와 판 위의 말 {tokens.Count}개가 쓰러졌습니다.");
+        return true;
+    }
+    // 슬쩍!: one step up or down the ladder 빽도 · 도 · 개 · 걸 · 윷 · 모 (빽도 only in games that use it).
+    private static List<int> Flips(JeungYutState s, int value)
+    {
+        int[] ladder = s.Backdo ? [-1, 1, 2, 3, 4, 5] : [1, 2, 3, 4, 5];
+        var at = Array.IndexOf(ladder, value);
+        return at < 0 ? [] : [.. new[] { at - 1, at + 1 }.Where(k => k >= 0 && k < ladder.Length).Select(k => ladder[k])];
     }
     private static List<(string Node, int Owner)> BadukVictims(JeungYutState s)
     {
@@ -1004,24 +1051,26 @@ public static class JeungYut
                     Add("sniper", $"{SquareLabel(node)} 조준", new() { Type = "snipe", Node = node });
         }
         if (Has(s, i, "sneak") && Uses(p, "sneak") > 0)
-            foreach (var r in s.Pending) foreach (var value in Flips(r.Value)) Add("sneak", $"{Label(r.Value)} → {Label(value)}", new() { Type = "sneak", Result = r.Id, Value = value });
+            foreach (var r in s.Pending) foreach (var value in Flips(s, r.Value)) Add("sneak", $"{Label(r.Value)} → {Label(value)}", new() { Type = "sneak", Result = r.Id, Value = value });
         if (Has(s, i, "baduk") && Uses(p, "baduk") > 0 && BadukVictims(s).Count > 0) Add("baduk", $"바둑 두기 · {BadukVictims(s).Count}곳 포위", new() { Type = "baduk" });
         if (Has(s, i, "throwhit") && Uses(p, "throwhit") > 0)
             for (var j = 0; j < s.Players.Count; j++) if (j != i) Add("throwhit", $"{s.Players[j].Name} 맞히기", new() { Type = "throwhit", Target = j });
         var sel = token is int id ? p.Tokens.FirstOrDefault(t => t.Id == id) : null;
         var g = sel is not null && OnBoard(sel) ? Group(s, i, sel.Id) : null;
+        var held = g is not null && g.Any(t => Frozen(p, t));
         foreach (var skill in new[] { "timetravel", "assassin", "heaven", "bonfire", "sacrifice", "truck", "combo", "domain" })
         {
             if (!Has(s, i, skill) || Uses(p, skill) <= 0 || !p.Tokens.Any(OnBoard)) continue;
             if (g is null) { Add(skill, "판 위의 내 말을 먼저 고르세요.", null); continue; }
             var at = SquareLabel(Position(sel!)); var t = sel!.Id;
-            if (skill == "timetravel")
+            // A held group (잠깐! · 영역 전개) cannot be carried off by 시간 여행 or 8톤 트럭.
+            if (skill == "timetravel" && !held)
                 for (var n = 1; n <= Math.Min(3, sel.Path.Count - 1); n++) Add(skill, $"{at}에서 {n}칸 되돌리기", new() { Type = "timetravel", Token = t, Steps = n });
             if (skill == "assassin") Add(skill, $"{at} 말에 영혼 넣기", new() { Type = "assassin", Token = t });
             if (skill == "heaven") Add(skill, $"{at} 말에 보호막", new() { Type = "heaven", Token = t });
             if (skill == "bonfire") Add(skill, $"{at}에 화톳불 놓기", new() { Type = "bonfire", Token = t });
             if (skill == "sacrifice") Add(skill, $"{t + 1}번 말 희생하기", new() { Type = "sacrifice", Token = t });
-            if (skill == "truck" && g.Count > 1 && Position(TruckEnd(s, sel)) != Position(sel))
+            if (skill == "truck" && !held && g.Count > 1 && Position(TruckEnd(s, sel)) != Position(sel))
                 Add(skill, $"{at}에서 트럭 출발 → {SquareLabel(Position(TruckEnd(s, sel)))}", new() { Type = "truck", Token = t });
             if (skill == "combo" && g.Count > 2) Add(skill, $"{at} 묶음으로 필살기!", new() { Type = "combo", Token = t });
             if (skill == "domain") Add(skill, $"{t + 1}번 말로 영역 전개", new() { Type = "domain", Token = t });
@@ -1080,7 +1129,7 @@ public static class JeungYut
             }
             case "timetravel":
             {
-                Spend("timetravel"); var path = g[0].Path.Take(g[0].Path.Count - action.Steps!.Value).ToList(); var outcome = Capture(s, i, path[^1]);
+                Spend("timetravel"); var path = g[0].Path.Take(g[0].Path.Count - action.Steps!.Value).ToList(); var outcome = Capture(s, i, path[^1], g);
                 if (!outcome.Blocked) foreach (var t in g) t.Path = [.. path];
                 Note(s, $"{p.Name} · 시간 여행! {action.Steps}칸 전으로"); break;
             }
@@ -1090,7 +1139,7 @@ public static class JeungYut
                 Spend("bonfire"); p.Bonfire = new() { Node = Position(sel!), Path = [.. sel!.Path], Ids = [.. g.Select(t => t.Id)] };
                 Note(s, $"{p.Name} · {SquareLabel(Position(sel))}에 화톳불을 피웠습니다."); break;
             case "sacrifice":
-                Spend("sacrifice"); sel!.Path = []; sel.Returning = true;
+                Spend("sacrifice"); Fall(s, i, [sel!]);
                 foreach (var t in p.Tokens) if (OnBoard(t)) t.Shielded = true;
                 Note(s, $"{p.Name} · 희생! 남은 말들에 보호막이 생겼습니다."); break;
             case "truck":
@@ -1105,7 +1154,7 @@ public static class JeungYut
                 for (var j = 0; j < s.Players.Count; j++)
                 {
                     var tokens = s.Players[j].Tokens.Where(t => OnBoard(t) && !g.Contains(t)).ToList(); if (tokens.Count == 0) continue;
-                    if (j == i) { foreach (var t in tokens) { t.Path = []; t.Returning = true; } killed += tokens.Count; }
+                    if (j == i) { Fall(s, i, tokens); killed += tokens.Count; }
                     else killed += Bury(s, i, j, tokens);
                 }
                 Note(s, $"{p.Name} · 3단 합체 필살기!!! 말 {killed}개가 날아갔습니다. 턴 종료"); s.Pending = []; s.Throws = 0; break;
@@ -1135,8 +1184,7 @@ public static class JeungYut
         var p = s.Players[s.Active];
         if (p.LastDanceTurn == p.Turn)
         {
-            var tokens = p.Tokens.Where(OnBoard).ToList();
-            foreach (var t in tokens) { t.Path = []; t.Returning = true; }
+            var tokens = p.Tokens.Where(OnBoard).ToList(); Fall(s, s.Active, tokens);
             p.LastDanceTurn = -1; Note(s, $"{p.Name}의 라스트 댄스가 끝났습니다. 판 위의 말 {tokens.Count}개가 대기로 돌아갑니다.");
         }
         s.Pending = [];
@@ -1145,7 +1193,8 @@ public static class JeungYut
         if (!repeat) s.Active = NextSeat(s, s.Active);
         s.Round++; BeginTurn(s, rng);
     }
-    private static (int Caught, bool Blocked, List<int> Ids, string? Blocker) Capture(JeungYutState s, int owner, string at, bool flick = false)
+    // `moving` is the attacking group, still on its own square: it does not block a retreat, a revival or an insurance restart.
+    private static (int Caught, bool Blocked, List<int> Ids, string? Blocker) Capture(JeungYutState s, int owner, string at, ICollection<JeungYutToken>? moving = null, bool flick = false)
     {
         var vi = s.Players.FindIndex(p => p != s.Players[owner] && p.Tokens.Any(t => Position(t) == at));
         if (vi < 0) return (0, false, [], null);
@@ -1158,7 +1207,7 @@ public static class JeungYut
         var dead = caught;
         if (victim.Augments.Contains("friend") && caught.Count > 1)
         {
-            var rest = caught.Skip(1).ToList(); var back = Walk(rest[0], -1); var there = Occupant(s, Position(back));
+            var rest = caught.Skip(1).ToList(); var back = Walk(rest[0], -1); var there = Occupant(s, Position(back), moving);
             if (there == -1 || there == vi)
             {
                 dead = [caught[0]];
@@ -1166,11 +1215,11 @@ public static class JeungYut
                 Note(s, $"{victim.Name}의 프렌드 실드! 말 {rest.Count}개가 1칸 물러나 살아남았습니다.");
             }
         }
-        var o3 = Occupant(s, "o3");
+        var o3 = Occupant(s, "o3", moving);
         var insured = victim.Augments.Contains("insurance") && victim.Insurance > 0 && at != "o3" && (o3 == -1 || o3 == vi);
         foreach (var t in dead) { t.Path = insured ? ["o1", "o2", "o3"] : []; t.Done = false; t.Returning = !insured; }
         Note(s, $"{s.Players[owner].Name}, {victim.Name}의 말 {dead.Count}개 잡기!");
-        AfterDeath(s, owner, vi, dead, at, !insured);
+        AfterDeath(s, owner, vi, dead, at, !insured, moving);
         if (insured) { victim.Insurance--; Note(s, $"{victim.Name}의 실손보험! 잡힌 말이 3번 칸에서 다시 출발합니다. ({victim.Insurance}회 남음)"); }
         RelieveDopamine(s, owner, "상대 잡기");
         if (Has(s, owner, "hunter")) s.Players[owner].Boost = Math.Min(2, s.Players[owner].Boost + 1);
@@ -1298,7 +1347,7 @@ public static class JeungYut
                 var dual = Has(s, s.Active, "dual"); if (dual && value == 5) value = 1;
                 s.Throws--; var extra = AddResult(s, value, true); int? second = null;
                 if (dual) { var two = RolledValue(s, rng); if (two == 5) two = 1; second = two; extra += AddResult(s, two, true); }
-                s.LastRoll = new() { Id = s.Revision + 1, Owner = s.Active, Value = value, Extra = extra };
+                s.LastRoll = new() { Id = s.Revision + 1, Owner = s.Active, Value = value, Extra = extra, Second = second };
                 Note(s, $"{p.Name} · {Label(value)}{(second is int b ? $" + {Label(b)}" : "")}{(extra == 2 ? "! 반찬맨, 두 번 더!" : extra == 1 ? "! 한 번 더" : "")}");
                 CheckAll(s); Settle(s, rng); break;
             }
@@ -1312,7 +1361,7 @@ public static class JeungYut
                 if (Has(s, s.Active, "dual") && value == 5) value = 1;
                 Record(s, value);
                 if (value == 0) s.Pending.Remove(r); else r.Value = value;
-                var extra = value != 0 ? ExtraThrows(s, value) : 0; s.Throws += extra;
+                var extra = value != 0 ? ExtraThrows(s, value) : 0; s.Throws += extra; if (Poisoned(s, value)) extra = 0;
                 s.LastRoll = new() { Id = s.Revision + 1, Owner = s.Active, Value = value, Extra = extra, Reroll = true };
                 Note(s, $"{p.Name} · 다시 던져 {Label(value)}{(extra == 2 ? "! 반찬맨, 두 번 더!" : "")}"); CheckAll(s); Settle(s, rng);
                 break;
@@ -1376,12 +1425,14 @@ public static class JeungYut
                 if (j != s.Active && s.Players[j].Tokens.FirstOrDefault(t => t.Soul && Position(t) == node) is { } bearer) soul = (j, bearer);
         if (soul is { } hit)
         {
-            hit.T.Soul = false; var killed = Bury(s, hit.J, s.Active, g);
+            // The soul went into the whole group, and one strike spends it for all of them.
+            foreach (var t in s.Players[hit.J].Tokens.Where(t => Position(t) == Position(hit.T))) t.Soul = false;
+            var killed = Bury(s, hit.J, s.Active, g);
             Note(s, $"{s.Players[hit.J].Name}의 암살자의 영혼! {p.Name}의 말 {killed}개가 쓰러졌습니다.");
             if (killed > 0) { CheckAll(s); Settle(s, rng); return; }
         }
         var to = Position(moved);
-        var outcome = OnBoard(to) ? Capture(s, s.Active, to) : (Caught: 0, Blocked: false, Ids: new List<int>(), Blocker: (string?)null);
+        var outcome = OnBoard(to) ? Capture(s, s.Active, to, g) : (Caught: 0, Blocked: false, Ids: new List<int>(), Blocker: (string?)null);
         // 어쩌라고아줌마: the attacker visibly goes to the square, gets told off and comes back to where it started.
         if (outcome.Blocker == "aunt")
             s.Bounce = new() { Id = s.Revision + 1, Owner = s.Active, Tokens = [.. g.Select(t => t.Id)], Path = [Position(g[0]), .. steps > 0 ? moved.Path.Skip(start) : [to]], Text = "어쩌라고!" };
@@ -1398,7 +1449,7 @@ public static class JeungYut
                 var eaten = p.Tokens.Where(t => !g.Contains(t) && Position(t) == to).ToList();
                 if (eaten.Count > 0)
                 {
-                    foreach (var t in eaten) { t.Path = []; t.Returning = true; }
+                    Fall(s, s.Active, eaten);
                     s.Throws++; Note(s, $"{p.Name} · 카니발리즘! 내 말 {eaten.Count}개를 먹고 한 번 더");
                 }
             }
@@ -1408,12 +1459,13 @@ public static class JeungYut
             }
             var reward = s.Traps.FirstOrDefault(x => x.Node == to && x.Kind == "reward");
             if (reward is not null && !moved.Done) { s.Traps.Remove(reward); s.Throws++; Note(s, $"{p.Name} · 파티 보상! 한 번 더 던집니다."); }
-            var trap = s.Traps.FirstOrDefault(x => x.Node == to && x.Kind != "reward" && x.Owner != s.Active);
+            // Only 덫 and 파티 함정 send pieces home; 똥 merely stops a piece passing over it.
+            var trap = s.Traps.FirstOrDefault(x => x.Node == to && (x.Kind is null or "party") && x.Owner != s.Active);
             if (trap is not null && !moved.Done)
             {
-                foreach (var t in g) { t.Path = []; t.Returning = false; }
-                s.Traps.Remove(trap);
-                Note(s, $"{s.Players[trap.Owner].Name}의 {(trap.Kind == "party" ? "파티 함정" : "덫")}! {p.Name}의 말 {g.Count}개가 대기로 돌아갑니다.");
+                // A trap kills like any augment does: 평화 협정 and shields hold, 화톳불 revives and 다시 출발 applies.
+                s.Traps.Remove(trap); var killed = Bury(s, trap.Owner, s.Active, g);
+                Note(s, $"{s.Players[trap.Owner].Name}의 {(trap.Kind == "party" ? "파티 함정" : "덫")}! {p.Name}의 말 {killed}개가 대기로 돌아갑니다.");
             }
             else if (steps > 0 && !moved.Done && Has(s, s.Active, "shove")) Shove(s, moved);
             if (outcome.Caught > 0 && result.Value < 4) s.Throws++;
@@ -1432,6 +1484,7 @@ public static class JeungYut
         var t = p.Tokens.FirstOrDefault(t => t.Id == action.Token);
         if (t is null || !OnBoard(t)) throw new ArgumentException("판 위의 내 말을 선택하세요.");
         var sourceNode = Position(t); var source = Nodes[sourceNode]; var shooters = Group(s, s.Active, t.Id);
+        if (shooters.Any(x => Frozen(p, x))) throw new ArgumentException("묶여 있는 말은 쏠 수 없습니다.");
         var targets = s.Players.Where((_, i) => i != s.Active).SelectMany(o => o.Tokens.Select(Position)).Distinct().Where(OnBoard)
             .Select(node => (Nodes[node].X, Nodes[node].Y, node)).ToList();
         var shot = SimulateFlick(source, launch.Dx, launch.Dy, launch.Power, targets);
@@ -1445,7 +1498,7 @@ public static class JeungYut
         if (shot.Hit is not null)
         {
             List<string> taken = [.. s.Players[victim].Tokens.First(x => Position(x) == shot.Hit).Path];
-            var result = Capture(s, s.Active, shot.Hit, true); s.Flick.Outcome = result.Blocked ? "blocked" : "hit"; s.Flick.Blocker = result.Blocker;
+            var result = Capture(s, s.Active, shot.Hit, shooters, flick: true); s.Flick.Outcome = result.Blocked ? "blocked" : "hit"; s.Flick.Blocker = result.Blocker;
             if (result.Caught > 0)
             {
                 // A successful flick takes over the victim's square, route included, and ends the turn without a bonus throw.
@@ -1457,7 +1510,7 @@ public static class JeungYut
         }
         else
         {
-            foreach (var token in shooters) { token.Path = []; token.Done = false; token.Returning = true; }
+            Fall(s, s.Active, shooters);
             Note(s, $"{p.Name} · 알까기 빗나감! 내 말 {shooters.Count}개가 날아가 탈락했습니다.");
         }
         s.Phase = Roll;

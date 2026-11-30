@@ -322,6 +322,155 @@ internal static class JeungYutChecks
             }
             assert(s.Winner == 0 && s.WinReason == "영역 전개 · 두 차례 생존" && s.Players[0].Turn == 3, "두 차례 뒤 시작에 승리");
         });
+        // The augment audit: every rule below was found broken in both the app and the web, and is fixed the same way in both.
+        var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+        List<string> Offerable(JeungYutState s) =>
+            [.. ((IEnumerable<JeungYutAugment>)typeof(JeungYut).GetMethod("AvailableAugments", flags)!.Invoke(null, [s])!).Select(a => a.Id)];
+        var exclusive = (string[][])typeof(JeungYut).GetField("Exclusive", flags)!.GetValue(null)!;
+        check("증윷 히히 똥: 빽도로 똥 칸에 내려앉으면 덫이 아니라 그냥 멈춤", () =>
+        {
+            var s = Fresh(); s.Traps.Add(new() { Node = "o2", Owner = 1, Kind = "poop" });
+            Put(s, 0, 0, "o1", "o2", "o3"); Put(s, 0, 1, "o1", "o2", "o3"); Pending(s, -1); Move(s);
+            assert(At(s, 0, 0) == "o2" && At(s, 0, 1) == "o2" && s.Traps.Count == 1, "빽도로 똥 칸에 내려앉은 묶음이 대기로 감");
+        });
+        check("증윷 동시 증강 선택: 징크스 3턴 · 잠깐! 2턴 · 도파민 7턴 · 김첨지 6턴이 선이든 아니든 같음", () =>
+        {
+            // The draft opens at the first player's 3rd turn: that turn is under way, while the other seat's 3rd turn is still ahead.
+            JeungYutState Drafting(params string?[] offers)
+            {
+                var s = Fresh(); s.First = 0; s.Active = 0; s.Players[0].Turn = 3; s.Players[1].Turn = 2; s.Phase = JeungYut.DraftPhase;
+                s.Draft = [.. offers.Select(id => id is null ? null : new JeungYutDraftEntry { Offers = [id] })]; return s;
+            }
+            void Choose(JeungYutState s, int seat, string id) => JeungYut.Act(s, new() { Type = "augment", Player = seat, Id = id }, Fixed);
+            var jinx = Drafting(null, "jinx"); Choose(jinx, 1, "jinx");
+            assert(jinx.Players[0].JinxUntil == 5, "선에게 건 징크스가 3·4·5턴을 넘김");
+            var jinxed = Drafting("jinx", null); Choose(jinxed, 0, "jinx");
+            assert(jinxed.Players[1].JinxUntil == 5, "선이 아닌 사람에게 건 징크스가 3·4·5턴이 아님");
+            var wait = Drafting(null, "wait"); Put(wait, 0, 0, "o1", "o2"); Choose(wait, 1, "wait");
+            assert(wait.Players[0].Tokens[0].FrozenUntil == 4, "선의 말이 잠깐!으로 3·4턴보다 오래 묶임");
+            var dopamine = Drafting(null, "dopamine"); Choose(dopamine, 1, "dopamine"); var d = dopamine.Players[1];
+            d.Turn = 3; var first = JeungYut.DopamineTurnsLeft(d); d.Turn = 9; var last = JeungYut.DopamineTurnsLeft(d); d.Turn = 10;
+            assert(first == 7 && last == 1 && JeungYut.DopamineTurnsLeft(d) == 0, "선이 아닌 사람의 도파민 버프가 7턴이 아님");
+            var kim = Drafting("kim", "kim"); Choose(kim, 0, "kim"); Choose(kim, 1, "kim");
+            assert(kim.Players[0].KimUntil == 8 && kim.Players[1].KimUntil == 8, "김첨지 기한이 선과 다른 사람에게 다름(둘 다 3~8턴)");
+        });
+        check("증윷 등가교환: 마라토너·선봉장 말이 사라지지 않고 번호를 따라감", () =>
+        {
+            var s = Fresh(); Put(s, 0, 2, "o1", "o2"); Pick(s, "vanguard"); Pick(s, "marathon"); Pick(s, "trade"); var p = s.Players[0];
+            assert(p.Tokens.Count == 3 && p.Tokens.Select(t => t.Id).SequenceEqual([0, 1, 2]), "등가교환 후 말 번호");
+            assert(p.Marathon == 2 && At(s, 0, 2) == "home" && p.Vanguard == 1 && At(s, 0, 1) == "o2", "마라토너·선봉장이 엉뚱한 말을 가리킴");
+        });
+        check("증윷 사단 합체·일렬횡대: 짐덩이(말 5개)로도 말 4개면 승리 · 등가교환과는 같이 안 나옴", () =>
+        {
+            var tower = Fresh(); Pick(tower, "bundle"); Pick(tower, "tower");
+            foreach (var id in new[] { 0, 1, 2, 3 }) Put(tower, 0, id, "o1", "o2", "o3");
+            JeungYut.CheckWin(tower, 0); assert(tower.Winner == 0, "5번째 말이 대기 중이면 사단 합체가 안 됨");
+            var line = Fresh(); Pick(line, "bundle"); Pick(line, "line");
+            Put(line, 0, 0, "o1"); Put(line, 0, 1, "o1", "o2"); Put(line, 0, 2, "o1", "o2", "o3"); Put(line, 0, 3, "o1", "o2", "o3", "o4");
+            JeungYut.CheckWin(line, 0); assert(line.Winner == 0, "5번째 말이 대기 중이면 일렬횡대가 안 됨");
+            var stacked = Fresh(); Pick(stacked, "line");
+            Put(stacked, 0, 0, "o1"); Put(stacked, 0, 1, "o1", "o2"); Put(stacked, 0, 2, "o1", "o2"); Put(stacked, 0, 3, "o1", "o2", "o3");
+            JeungYut.CheckWin(stacked, 0); assert(stacked.Winner is null, "말을 하나씩 세우지 않았는데 일렬횡대");
+            var trade = Fresh(); Pick(trade, "trade"); assert(!Offerable(trade).Intersect(["tower", "line"]).Any(), "등가교환과 사단 합체·일렬횡대가 같이 나옴");
+        });
+        check("증윷 덫·빨간 버튼으로 죽은 말: 평화 협정·보호막 적용, 영혼·보호막은 사라지고 다시 출발", () =>
+        {
+            var trap = Fresh(); trap.Traps.Add(new() { Node = "o3", Owner = 1 }); Put(trap, 0, 0, "o1", "o2"); Pending(trap, 1); Move(trap);
+            assert(At(trap, 0, 0) == "home" && trap.Players[0].Tokens[0].Returning && trap.Traps.Count == 0, "덫에 걸린 말이 다시 출발 대상이 아님");
+            var calm = Fresh(); calm.Players[0].Augments.Add("peace"); calm.Traps.Add(new() { Node = "o3", Owner = 1 }); Put(calm, 0, 0, "o1", "o2"); Pending(calm, 1); Move(calm);
+            assert(At(calm, 0, 0) == "o3", "덫이 평화 협정을 무시함");
+            var shield = Fresh(); shield.Traps.Add(new() { Node = "o3", Owner = 1, Kind = "party" }); Put(shield, 0, 0, "o1", "o2"); shield.Players[0].Tokens[0].Shielded = true;
+            Pending(shield, 1); Move(shield);
+            assert(At(shield, 0, 0) == "o3" && !shield.Players[0].Tokens[0].Shielded, "파티 함정이 보호막을 무시함");
+            var red = Fresh(); Put(red, 0, 0, "o5", "a1"); var t = red.Players[0].Tokens[0]; t.Soul = true; t.Shielded = true; Pick(red, "redbutton");
+            assert(At(red, 0, 0) == "home" && !t.Soul && !t.Shielded && t.Returning, "빨간 버튼으로 보낸 내 말에 영혼·보호막이 남음");
+        });
+        check("증윷 대출·윷 맞히기로 차례를 건너뛰어도 메아리의 다음 사람은 두 번 함", () =>
+        {
+            var s = JeungYut.Create(["가", "나", "다"], true, Fixed); var b = s.Active; Pick(s, "echo");
+            s.Players[b].Augments.Add("loan"); s.Players[b].Uses["loan"] = 2; JeungYut.Act(s, new() { Type = "loan" }, Fixed);
+            var order = new List<int>();
+            for (var k = 0; k < 6; k++) { s.Phase = JeungYut.FlickPhase; JeungYut.Act(s, new() { Type = "flickTimeout" }, Fixed); order.Add(s.Active); }
+            var c = JeungYut.NextSeat(s, b); var a = JeungYut.NextSeat(s, c);
+            assert(order.SequenceEqual([c, c, a, a, b, b]), $"메아리 차례 순서 오류: {string.Join(",", order)}");
+        });
+        check("증윷 독이 든 성배: 다시 던져 나온 모도 벌칙", () =>
+        {
+            var s = Fresh(); Pick(s, "reroll"); s.Players[0].Augments.Add("chalice"); JeungYut.Act(s, new() { Type = "chalice" }, Fixed);
+            Put(s, 0, 1, "o1", "o2"); s.Pending = [new() { Id = 50, Value = 1 }]; s.Phase = JeungYut.Roll;
+            JeungYut.Act(s, new() { Type = "reroll", Result = 50 }, Draw(0));
+            assert(At(s, 0, 1) == "home" && s.Log.Any(x => x.Contains("독이 든 성배! 모가 나와")), "다시 던진 모에 성배 벌칙이 없음");
+        });
+        check("증윷 역전 찬스: 같이 가질 수 없는 증강이 함께 들어오지 않음 · 사신은 판에 하나", () =>
+        {
+            for (var seed = 0; seed < 400; seed++)
+            {
+                var s = Fresh(); var random = new Random(seed); s.Phase = JeungYut.Augment; s.Offers = ["chance"];
+                JeungYut.Act(s, new() { Type = "augment", Id = "chance" }, random.NextDouble); var held = s.Players[0].Augments;
+                assert(held.Count == 5 && !exclusive.Any(set => set.Count(held.Contains) > 1), $"역전 찬스로 함께 못 가질 증강: {string.Join(",", held)}");
+            }
+            var reaper = Fresh(); reaper.Players[1].Augments.Add("reaper"); assert(!Offerable(reaper).Contains("reaper"), "사신이 두 번 나옴");
+        });
+        check("증윷 암살자의 영혼: 묶음에 넣은 영혼은 한 번 발동하면 모두 사라짐", () =>
+        {
+            var s = Fresh(); Put(s, 1, 0, "o1", "o2", "o3"); Put(s, 1, 1, "o1", "o2", "o3"); s.Players[1].Tokens[0].Soul = true; s.Players[1].Tokens[1].Soul = true;
+            Put(s, 0, 0, "o1", "o2"); Pending(s, 3); Move(s);
+            assert(At(s, 0, 0) == "home" && s.Players[1].Tokens.All(t => !t.Soul), "영혼이 묶음에 남아 두 번 발동");
+        });
+        check("증윷 프렌드 실드·화톳불: 바로 뒤 칸에서 잡으러 온 말은 물러날 칸·부활 칸을 막지 않음", () =>
+        {
+            var friend = Fresh(); friend.Players[1].Augments.Add("friend"); Put(friend, 1, 0, "o1", "o2", "o3"); Put(friend, 1, 1, "o1", "o2", "o3");
+            Put(friend, 0, 0, "o1", "o2"); Pending(friend, 1); Move(friend);
+            assert(new[] { At(friend, 1, 0), At(friend, 1, 1) }.Order().SequenceEqual(["home", "o2"]), "바로 뒤에서 온 공격에 프렌드 실드가 안 됨");
+            var fire = Fresh(); Put(fire, 1, 0, "o1", "o2", "o3"); fire.Players[1].Bonfire = new() { Node = "o2", Path = ["o1", "o2"], Ids = [0] };
+            Put(fire, 0, 0, "o1", "o2"); Pending(fire, 1); Move(fire);
+            assert(At(fire, 1, 0) == "o2" && fire.Players[1].Bonfire is null, "화톳불 칸에서 출발한 공격자 때문에 부활하지 않음");
+        });
+        check("증윷 묶인 말(잠깐!·영역 전개)은 알까기·8톤 트럭·시간 여행·비켜 비켜!로 움직이지 않음", () =>
+        {
+            var flick = Fresh(); Put(flick, 0, 0, "o1", "o2"); Put(flick, 1, 0, "o1", "o2", "o3", "o4"); flick.Players[0].Tokens[0].FrozenUntil = flick.Players[0].Turn;
+            flick.Phase = JeungYut.FlickPhase; Reject(() => JeungYut.Act(flick, Flick(0, 0, 60), Fixed));
+            var truck = Fresh(); Put(truck, 0, 0, "o1", "o2", "o3"); Put(truck, 0, 1, "o1", "o2", "o3"); truck.Players[0].Augments.AddRange(["truck", "timetravel"]);
+            truck.Players[0].Uses["truck"] = 1; truck.Players[0].Uses["timetravel"] = 1; truck.Players[0].Tokens[0].FrozenUntil = truck.Players[0].Turn;
+            assert(JeungYut.SkillActions(truck, 0).All(o => o.Action?.Type is not ("truck" or "timetravel")), "묶인 묶음에 트럭·시간 여행 버튼");
+            var shove = Fresh(); shove.Players[0].Augments.Add("shove"); Put(shove, 1, 0, "o1", "o2", "o3", "o4", "o5"); shove.Players[1].Tokens[0].FrozenUntil = 5;
+            Put(shove, 0, 0, "o1", "o2", "o3"); Pending(shove, 1); Move(shove);
+            assert(At(shove, 1, 0) == "o5", "묶인 말이 비켜 비켜!로 밀림");
+        });
+        check("증윷 이도류: 두 번째 결과도 던진 결과에 남아 화면에 보임", () =>
+        {
+            var s = Fresh(); s.Players[0].Augments.Add("dual"); Roll(s, 3.1 / 16);
+            assert(s.LastRoll is { Second: int } roll && s.Pending.Count == 2 && s.Pending[1].Value == roll.Second, "이도류 두 번째 결과가 기록되지 않음");
+        });
+        check("증윷 슬쩍!: 결과를 한 단계만 올리거나 내림", () =>
+        {
+            List<int> Steps(bool backdo, int value)
+            {
+                var s = JeungYut.Create(["청", "홍"], backdo, Fixed); s.Players[0].Augments.Add("sneak"); s.Players[0].Uses["sneak"] = 2; Pending(s, value);
+                return [.. JeungYut.SkillActions(s, null).Where(o => o.Id == "sneak").Select(o => o.Action!.Value!.Value)];
+            }
+            assert(Steps(true, 1).SequenceEqual([-1, 2]) && Steps(true, 5).SequenceEqual([4]) && Steps(true, -1).SequenceEqual([1]) && Steps(true, 3).SequenceEqual([2, 4]), "슬쩍! 한 단계 오류");
+            assert(Steps(false, 1).SequenceEqual([2]), "빽도 없는 판에서 도를 빽도로 바꿈");
+        });
+        check("증윷 같이 안 나오는 증강: 손은 눈보다·따라쟁이·외톨이 · 카니발리즘 · 모 아니면 도·반찬맨", () =>
+        {
+            foreach (var (held, never) in new (string Held, string[] Never)[]
+            {
+                ("hand", ["dual", "forward", "lucky7"]), ("copy", ["dual", "forward"]), ("loner", ["lucky7"]), ("lucky7", ["hand", "loner"]),
+                ("cannibal", ["recruit", "piggy", "bonfire", "insurance", "friend"]), ("friend", ["cannibal"]),
+                ("moordo", ["dual", "banchan", "trade", "bundle", "excess"]), ("banchan", ["dual", "trade", "bundle", "excess"]), ("dual", ["moordo", "banchan", "hand", "copy"]),
+            })
+            {
+                var s = Fresh(); s.Players[0].Augments.Add(held);
+                assert(!Offerable(s).Intersect(never).Any(), $"{held}와 {string.Join("·", Offerable(s).Intersect(never))}이(가) 같이 나옴");
+            }
+        });
+        check("증윷 다시 출발: 알까기 빗나감·희생 등 어떤 죽음이든 2칸 더", () =>
+        {
+            var s = Fresh(); s.Players[0].Augments.Add("comeback"); Put(s, 0, 0, "o1", "o2"); s.Players[0].Augments.Add("sacrifice"); s.Players[0].Uses["sacrifice"] = 1;
+            s.Phase = JeungYut.Roll; JeungYut.Act(s, new() { Type = "sacrifice", Token = 0 }, Fixed);
+            s.Active = 0; Pending(s, 1); Move(s); assert(At(s, 0, 0) == "o3", "희생한 말이 다시 출발할 때 2칸 더 가지 않음");
+        });
         check("증윷 방: 2~4인 준비·차례 검증·기권·승패 기록", () =>
         {
             var store = new JeungYutStore(Path.Combine(root, "증윷 저장소"), Fixed);
