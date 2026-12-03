@@ -680,6 +680,8 @@ canvas { display: block; width: 100%; aspect-ratio: 2; }
 .canvas-cover .final-score { font-size: clamp(18px, 4vw, 33px); font-weight: 800; }
 .touch-controls { display: flex; gap: 7px; margin-top: 10px; }
 .touch-controls button { touch-action: none; min-width: 55px; }
+.dodge-solo .touch-controls { display: grid; grid-template-columns: 1fr 1fr; }
+.dodge-solo .touch-controls button { min-height: 56px; font-size: 24px; }
 .rhythm-solo .canvas-wrap, .rhythm-solo .touch-controls { max-width: 640px; margin-inline: auto; }
 .rhythm-solo canvas { aspect-ratio: auto; height: auto; }
 .rhythm-solo .touch-controls { display: grid; grid-template-columns: 1fr 1fr 10px 1fr 1fr; }
