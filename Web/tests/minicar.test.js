@@ -327,3 +327,12 @@ test('레이스 결과는 승패 랭킹에 넣지 않는다', () => {
   assert.equal(raceLaps, 3);
   assert.equal(tickRate, 60);
 });
+
+test('차마다 특징에 맞는 다른 그림이 있다', async () => {
+  const { carArt, carShapes } = await import('../public/minicar-art.js');
+  const pictures = cars.map((_, index) => carArt(index));
+  assert.deepEqual(Object.keys(carShapes).sort(), cars.map(car => car.id).sort());
+  assert.equal(new Set(pictures.map(picture => picture.replace(/#[0-9a-f]{6}/gi, ''))).size, cars.length, '색만 다른 그림이 없다');
+  assert.ok(carShapes.spark.parts.some(([kind]) => kind === 'flame'), '로켓은 부스터 불꽃');
+  assert.ok(carShapes.dozer.parts.some(([kind, points]) => kind === 'poly' && points.some(([x]) => x >= 19)), '불도저는 앞쪽 날');
+});

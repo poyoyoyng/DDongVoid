@@ -1,20 +1,10 @@
 import { cars, formatLap, formatTime, maps, raceLaps, soloLaps } from './minicar-model.js';
 import { escape, heading, rankingTabs } from './views.js';
+import { carArt } from './minicar-art.js';
+
+export { carArt };
 
 export const statNames = [['top', '속도'], ['corner', '코너링'], ['accel', '가속'], ['weight', '무게']];
-
-// A car from above, nose up.
-export function carArt(index, size = 46) {
-  const car = cars[index];
-  return `<svg class="mc-car-art" viewBox="0 0 60 100" width="${size * .6}" height="${size}" aria-hidden="true">
-    <ellipse cx="30" cy="54" rx="26" ry="44" fill="#1f2b5c22"/>
-    ${[[6, 18], [46, 18], [6, 66], [46, 66]].map(([x, y]) => `<rect x="${x}" y="${y}" width="8" height="18" rx="3" fill="#262b3d"/>`).join('')}
-    <rect x="10" y="6" width="40" height="88" rx="14" fill="${car.color}" stroke="${car.trim}" stroke-width="3"/>
-    <rect x="26" y="8" width="8" height="84" fill="${car.trim}" opacity=".55"/>
-    <path d="M15 34 Q30 26 45 34 L43 46 Q30 42 17 46Z" fill="#cfefff" stroke="${car.trim}" stroke-width="2"/>
-    <rect x="16" y="70" width="28" height="10" rx="4" fill="#ffffff88"/>
-  </svg>`;
-}
 
 // The whole track as a small picture, start line marked.
 export function trackArt(map, width = 150) {

@@ -3,6 +3,7 @@ import {
   makeRace, mapIndex, maps, raceDistance, raceLaps, raceTicks, setInput, soloLaps, stepRace, tickRate,
 } from './minicar-model.js';
 import { lapTable, raceMarkup } from './minicar-view.js';
+import { paintCarBody } from './minicar-art.js';
 
 const W = 960, H = 600;
 // On a small screen the canvas is shrunk, so the overlay is drawn larger on a narrower virtual screen.
@@ -230,28 +231,12 @@ function paintTrack(ctx, track, view) {
 
 // size enlarges the car (and its label) when the whole track is on screen.
 function paintCar(ctx, car, index, { label, mine, faded, size = 1 } = {}) {
-  const spec = cars[index];
   ctx.save();
   ctx.globalAlpha = faded ? .55 : 1;
   ctx.translate(car.x, car.y);
   ctx.rotate(car.h);
   ctx.scale(size, size);
-  ctx.fillStyle = '#1f2b5c33';
-  ctx.beginPath(); ctx.roundRect(-14, -6, 32, 18, 6); ctx.fill();
-  ctx.fillStyle = '#262b3d';
-  for (const [x, y] of [[-12, -10], [5, -10], [-12, 6], [5, 6]]) {
-    ctx.beginPath(); ctx.roundRect(x, y, 8, 4, 1.5); ctx.fill();
-  }
-  ctx.fillStyle = spec.color;
-  ctx.strokeStyle = spec.trim;
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.roundRect(-15, -8, 30, 16, 6); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = spec.trim;
-  ctx.globalAlpha *= .6;
-  ctx.fillRect(-15, -1.5, 30, 3);
-  ctx.globalAlpha = faded ? .55 : 1;
-  ctx.fillStyle = '#cfefff';
-  ctx.beginPath(); ctx.moveTo(1, -6); ctx.quadraticCurveTo(7, 0, 1, 6); ctx.lineTo(-3, 5); ctx.quadraticCurveTo(0, 0, -3, -5); ctx.closePath(); ctx.fill();
+  paintCarBody(ctx, index, { moving: car.vx * car.vx + car.vy * car.vy > 60 * 60, time: performance.now() });
   ctx.restore();
   if (car.hit > 0 && car.impact > .25) {
     ctx.fillStyle = '#ffd166';
