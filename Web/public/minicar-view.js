@@ -1,6 +1,7 @@
 import { cars, formatLap, formatTime, maps, raceLaps, soloLaps } from './minicar-model.js';
 import { escape, heading, rankingTabs } from './views.js';
 import { carArt } from './minicar-art.js';
+import { games } from './rules.js';
 
 export { carArt };
 
@@ -59,7 +60,7 @@ export const controlsHelp = '↑ 가속 · ↓ 브레이크(멈추면 후진) ·
 
 // The single-player page: pick a track and a car, then a time attack or a race with friends.
 export function minicarHub(selection) {
-  return heading('미니카 레이싱', '방향키로 미니카를 몰아 트랙별 랩타임 랭킹에 도전하세요.') + `
+  return heading(games.minicar.title, '방향키로 미니카를 몰아 트랙별 랩타임 랭킹에 도전하세요.') + `
     <section class="panel mc-hub">
       <h2>트랙</h2>
       <div class="mc-tracks">${maps.map(map => trackCard(map, map.id === selection.map, `data-mc-map="${map.id}"`)).join('')}</div>
@@ -68,7 +69,7 @@ export function minicarHub(selection) {
       ${carPicker(selection.car, index => `data-mc-car="${index}"`)}
       <div class="mc-start">
         <button class="button button-primary" type="button" data-start-solo>타임어택 시작 · ${soloLaps}랩</button>
-        <a class="button button-outline" href="#lobby/minicar">친구와 레이스 · 방 만들기</a>
+        <a class="button button-outline" href="#lobby/minicar">레이스 방 만들기 · 1~8명</a>
         <a class="button button-quiet" href="#rankings/minicar/${selection.map}">이 트랙 랭킹 보기</a>
       </div>
       <p class="muted">${controlsHelp} 타임어택은 ${soloLaps}바퀴 중 가장 빠른 한 바퀴가 트랙 랭킹에 올라갑니다. 중간에 그만둬도 끝낸 바퀴는 기록돼요.</p>
@@ -76,7 +77,7 @@ export function minicarHub(selection) {
 }
 
 export const raceMarkup = () => `<div class="mc-stage">
-    <div class="canvas-wrap mc-canvas"><canvas width="960" height="600" aria-label="미니카 레이싱 화면"></canvas>
+    <div class="canvas-wrap mc-canvas"><canvas width="960" height="600" aria-label="비켜슈발 화면"></canvas>
       <div class="canvas-cover" hidden></div></div>
     <div class="mc-touch" aria-label="터치 조작">
       <div class="mc-pedals"><button type="button" class="button button-primary" data-mc-key="1" aria-label="가속">▲</button>
@@ -109,7 +110,7 @@ function setup(room, me) {
       <strong>P${index + 1}  ${escape(player.name)}${player.id === me?.id ? ' (나)' : ''}</strong>
       <span>${cars[picks[player.id] ?? 0].name}</span>
       <span class="${player.ready ? 'ready' : ''}">${player.ready ? '준비 완료 ✓' : '준비 대기'}</span></li>`).join('')}</ul>
-    <p class="app-muted">참가자 ${room.players.length}/6 · ${raceLaps}바퀴 레이스</p>
+    <p class="app-muted">참가자 ${room.players.length}/${games.minicar.max} · ${raceLaps}바퀴 ${room.players.length === 1 ? '타임어택(혼자)' : '레이스'}</p>
   </div>`;
 }
 
@@ -130,7 +131,7 @@ export function minicarRoom(room, me) {
 
 export function minicarRankings(mapId, rows, userId) {
   const map = maps.find(entry => entry.id === mapId);
-  return heading('랭킹', '미니카 레이싱은 트랙마다 가장 빠른 한 바퀴로 순위를 매깁니다. 같은 기록은 공동 순위예요.') + rankingTabs('minicar') + `
+  return heading('랭킹', '비켜슈발은 트랙마다 가장 빠른 한 바퀴로 순위를 매깁니다. 같은 기록은 공동 순위예요.') + rankingTabs('minicar') + `
     <section class="panel rankings">
       <div class="tabs mc-map-tabs" aria-label="트랙">${maps.map(entry => `<a class="${entry.id === mapId ? 'selected' : ''}" href="#rankings/minicar/${entry.id}"
         ${entry.id === mapId ? 'aria-current="page"' : ''}>${entry.name}</a>`).join('')}</div>

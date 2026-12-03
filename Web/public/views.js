@@ -219,7 +219,7 @@ const waitingNotes = {
   seotda: `2~4명이 참가하고 모두 준비하면 시작합니다.<br>판마다 기본 판돈 ${won(baseBet)}을 내고, 패를 한 장씩 두 번 받으며 베팅해요.`,
   saboteur: '3~10명이 참가하고 모두 준비하면 시작합니다.<br>광부 팀 vs 방해꾼 팀! 역할은 비밀이에요. 금을 찾으면 광부 팀 모두, 카드가 다 떨어지면 방해꾼 팀 모두 이겨요.',
   davinci: '2~4명이 참가하고 모두 준비하면 시작합니다.<br>2~3명은 4장, 4명은 3장씩 받아요. 상대의 숨겨진 숫자를 맞혀 모두 공개시키고 마지막까지 살아남으세요.',
-  minicar: `2~6명이 참가하고 모두 준비하면 ${raceLaps}바퀴 레이스가 시작됩니다.<br>방장이 트랙을, 각자 자기 차를 고르세요. 1등이 들어오면 30초 안에 결승선을 넘어야 해요.`,
+  minicar: `1~8명이 참가하고 모두 준비하면 ${raceLaps}바퀴 레이스가 시작됩니다. 혼자면 아무도 없는 트랙을 달리는 타임어택이 되고, 가장 빠른 한 바퀴가 트랙 랭킹에 올라가요.<br>방장이 트랙을, 각자 자기 차를 고르세요. 여럿이 달리면 1등이 들어온 뒤 30초 안에 결승선을 넘어야 해요.`,
   splendor: '2~4명이 참가하고 모두 준비하면 무작위로 정한 선 플레이어부터 시작합니다.<br>보석을 모아 개발 카드를 사고, 카드 보너스로 귀족을 맞이하세요. 누군가 15점을 넘기면 그 라운드가 끝날 때 가장 점수가 높은 사람이 이겨요.',
   bluemarble: `2~4명이 참가하고 모두 준비하면 P1부터 시작합니다.<br>${bluemarbleWon(bluemarbleMoney(4))}(2명이면 ${bluemarbleWon(bluemarbleMoney(2))})으로 출발해 출발을 지날 때마다 월급 ${bluemarbleWon(bluemarbleSalary)}! 혼자 남거나 ${bluemarbleRounds}라운드 뒤 총자산이 가장 많으면 이겨요.`,
 };
@@ -232,7 +232,7 @@ function stage(room) {
   if (room.game === 'davinci') return davinciStage(room);
   if (room.game === 'bluemarble') return bluemarbleStage(room);
   if (room.game === 'splendor') return splendorStage(room);
-  if (room.game === 'minicar') return raceLaps + '바퀴 레이스';
+  if (room.game === 'minicar') return raceLaps + (room.solo ? '바퀴 타임어택' : '바퀴 레이스');
   return room.game === 'slap' ? 'ROUND ' + room.turn : room.game === 'yacht' ? `ROUND ${room.turn} / 12` : 'TURN ' + room.turn;
 }
 
@@ -240,6 +240,7 @@ function roomTitle(room, me) {
   const winners = room.winners;
   if (room.status === 'waiting') return room.game === 'slap' && room.players.length < 2 ? '상대를 기다리는 중' : '준비되면 시작!';
   if (room.game === 'minicar' && room.status !== 'waiting') {
+    if (room.solo) return room.status === 'finished' ? (me?.place ? '타임어택 완주!' : '타임어택이 끝났어요') : '타임어택 중!';
     if (room.status === 'finished') return me?.place ? me.place + '위로 완주!' : '레이스가 끝났어요';
     return me?.finish != null ? me.place + '위로 완주! 다른 차를 기다리는 중' : '레이스 중!';
   }

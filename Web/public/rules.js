@@ -3,7 +3,7 @@ export const games = {
   rhythm: { title: '키보드 리듬', description: '내려오는 블록이 판정선에 닿을 때 S D K L 키를 누르세요.', mode: '싱글', max: 1 },
   sides: { title: '니편내편', description: '줄 선 캐릭터를 같은 편이 있는 쪽으로 재빨리 보내세요.', mode: '싱글', max: 1 },
   reaction: { title: '반응속도 테스트', description: '빨강에서 초록으로 바뀌면 터치! 나의 반응속도는 몇 ms일까요?', mode: '싱글', max: 1 },
-  minicar: { title: '미니카 레이싱', description: '방향키로 미니카를 몰아 트랙별 랩타임 랭킹에 도전하고 친구와 레이스하세요.', mode: '싱글 · 2~6인 레이스', max: 6, solo: true },
+  minicar: { title: '비켜슈발', description: '방향키로 미니카를 몰아 트랙별 랩타임 랭킹에 도전하세요. 혼자 타임어택도, 최대 8명 레이스도!', mode: '싱글 · 1~8인 레이스', min: 1, max: 8, solo: true },
   slap: { title: '맞짱', description: '공격, 방어, 기 모으기로 상대의 체력을 깎으세요.', mode: '2인 대전', max: 2 },
   ciao: { title: '차오차오', description: '주사위 눈을 속이고 상대의 선언을 의심하세요.', mode: '2~4인 대전', max: 4 },
   onecard: { title: '원카드', description: '특수 카드를 활용해 손패를 먼저 모두 내세요.', mode: '2~4인 대전', max: 4 },

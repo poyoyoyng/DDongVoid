@@ -12,7 +12,7 @@ const soloGames = {
   rhythm: { replay: replayRhythm, tickRate: rhythmTickRate },
   sides: { replay: replaySides, tickRate: sidesTickRate },
 };
-// 미니카 레이싱 keeps a board for each track, ranked by the best lap.
+// 비켜슈발 keeps a board for each track, ranked by the best lap.
 for (const map of minicarMaps) {
   soloGames['minicar-' + map.id] = { replay: (seed, tick, events, car) => replayRace(map.id, tick, events, car), tickRate: minicarTickRate };
 }

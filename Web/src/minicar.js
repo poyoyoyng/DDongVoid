@@ -1,4 +1,4 @@
-import { cars, finishGrace, formatTime, maps, raceCountdown, raceLaps, raceLimit } from '../public/minicar-model.js';
+import { cars, finishGrace, formatLap, formatTime, maps, raceCountdown, raceLaps, raceLimit } from '../public/minicar-model.js';
 import { requireThat } from './http.js';
 // Faster than this per lap is not a real lap on any track.
 const minLap = 4000;
@@ -31,6 +31,8 @@ export function startMinicar(room, now) {
   room.startAt = now + raceCountdown;
   room.deadline = room.startAt + raceLimit;
   room.finishers = 0;
+  // Alone, the race is a time attack with nobody else on the track.
+  room.solo = room.players.length === 1;
   room.players.forEach((player, slot) => Object.assign(player, {
     car: room.picks[player.id] ?? 0, slot, finish: null, best: null, place: null,
   }));
@@ -64,7 +66,9 @@ function endRace(room) {
   const winner = room.players.find(player => player.place === 1);
   room.status = 'finished';
   room.winners = winner && !winner.vacant ? [winner.id] : [];
-  room.endReason = winner ? `${winner.name} 1등 · ${formatTime(winner.finish)}` : '완주한 사람이 없습니다.';
+  room.endReason = room.solo
+    ? (winner ? `타임어택 완주 · ${formatTime(winner.finish)} · 최고 랩 ${formatLap(winner.best)}` : '타임어택을 끝내지 못했습니다.')
+    : winner ? `${winner.name} 1등 · ${formatTime(winner.finish)}` : '완주한 사람이 없습니다.';
   room.deadline = null;
 }
 

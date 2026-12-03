@@ -263,7 +263,7 @@ const soloIntro = {
   },
 };
 
-// The track and car last picked for 미니카 레이싱 stay picked in this browser.
+// The track and car last picked for 비켜슈발 stay picked in this browser.
 const minicarStore = 'minicar-pick';
 
 function minicarPick() {
@@ -349,6 +349,7 @@ function syncRace(content) {
       userId: user.id,
       send: data => live?.send(data),
       finish: data => sendAction({ action: 'finish', ...data }),
+      run: { start: () => api('/solo/start', { game: 'minicar-' + room.track }), save: data => api('/solo/finish', data) },
     });
   }
   race.update(room);

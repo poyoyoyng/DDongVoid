@@ -336,3 +336,23 @@ test('차마다 특징에 맞는 다른 그림이 있다', async () => {
   assert.ok(carShapes.spark.parts.some(([kind]) => kind === 'flame'), '로켓은 부스터 불꽃');
   assert.ok(carShapes.dozer.parts.some(([kind, points]) => kind === 'poly' && points.some(([x]) => x >= 19)), '불도저는 앞쪽 날');
 });
+
+test('방은 1~8명이고, 혼자 준비하면 바로 타임어택이 시작된다', () => {
+  const { room, play } = race(1);
+  play(0, { action: 'pickTrack', track: 'monaco' });
+  play(0, { action: 'ready', ready: true });
+  assert.equal(room.status, 'playing');
+  assert.equal(room.solo, true);
+  assert.match(roomPage(roomView(room, '0'), '0', { connected: true, held: [] }), /타임어택 중!/);
+  play(0, { action: 'finish', time: 50_000, best: 16_000 }, room.startAt + 50_200);
+  assert.equal(room.status, 'finished');
+  assert.match(room.endReason, /타임어택 완주 · 50\.000초 · 최고 랩 16\.000초/);
+  const crowd = createRoom('big', 'minicar', '꽉 찬 방', players[0], now);
+  for (let index = 1; index < 8; index++) applyAction(crowd, { id: 'p' + index, name: '선수' + index }, { action: 'join' }, now);
+  assert.equal(crowd.players.length, 8);
+  assert.throws(() => applyAction(crowd, { id: 'p9', name: '아홉째' }, { action: 'join' }, now), /빈 참가 자리/);
+  const { room: pair, play: pairPlay } = race(2);
+  pairPlay(0, { action: 'ready', ready: true });
+  pairPlay(1, { action: 'ready', ready: true });
+  assert.equal(pair.solo, false);
+});

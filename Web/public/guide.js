@@ -721,10 +721,10 @@ function jeungYutGuide() {
 
 function minicarGuide() {
   return article('minicar', {
-    eyebrow: '미니카 레이싱', title: '방향키로 달리는 미니카',
+    eyebrow: '비켜슈발', title: '비켜! 방향키로 달리는 미니카',
     intro: '차를 골라 트랙을 돌고, 가장 빠른 한 바퀴로 트랙별 랭킹에 도전하거나 친구와 레이스해요.',
     art: mcCarArt(1, 70),
-    stats: [[mcCars.length + '대', '고를 수 있는 차'], [mcMaps.length + '개', '트랙'], [mcSoloLaps + '바퀴', '타임어택'], [mcRaceLaps + '바퀴', '2~6명 레이스']],
+    stats: [[mcCars.length + '대', '고를 수 있는 차'], [mcMaps.length + '개', '트랙'], [mcSoloLaps + '바퀴', '타임어택'], [mcRaceLaps + '바퀴', '1~8명 레이스']],
     sections: [
       ['조작과 물리', tipList([
         ['↑ 가속 · ↓ 브레이크', '↓를 계속 누르면 멈춘 뒤 후진해요. W A S D로도 조작하고, 휴대폰에서는 화면 아래 버튼을 눌러요.'],
@@ -737,9 +737,9 @@ function minicarGuide() {
           <span class="guide-small mc-guide-stats">${mcStatNames.map(([key, label]) => `${label} <span class="mc-dots">${mcDots(car.stars[key])}</span> ${car.stars[key]}/5`).join('<br>')}</span><b></b></li>`).join('')}</ul>`],
       ['트랙과 랭킹', `<div class="mc-guide-tracks">${mcMaps.map(map => `<figure>${mcTrackArt(map, 180)}<figcaption><b>${map.name}</b> · ${map.level}<br><small>${map.motif}</small></figcaption></figure>`).join('')}</div>
         <p>타임어택은 고른 트랙을 ${mcSoloLaps}바퀴 달리고, 그중 가장 빠른 한 바퀴가 그 트랙 랭킹에 올라가요. 첫 바퀴는 출발선 뒤에서 멈춘 채로 시작하니 둘째 바퀴부터가 진짜 승부! 중간에 그만둬도 끝낸 바퀴는 기록돼요. 기록은 서버가 조작을 그대로 다시 달려 확인하고, 같은 기록은 공동 순위예요.</p>`],
-      ['친구와 레이스', `<p>대기방에서 미니카 레이싱 방을 만들고 2~6명이 모이면, 방장이 트랙을 고르고 각자 차를 골라 준비 완료를 눌러요. 신호등 3·2·1 뒤 GO!에 출발해 ${mcRaceLaps}바퀴를 먼저 도는 사람이 1등이에요. 1등이 들어오면 나머지는 ${mcGrace / 1000}초 안에 결승선을 넘어야 하고, 못 넘으면 완주 못 함으로 끝나요. 레이스 결과는 트랙 랭킹에 들어가지 않아요.</p>`],
+      ['친구와 레이스', `<p>대기방에서 비켜슈발 방을 만들고 1~8명이 모이면, 방장이 트랙을 고르고 각자 차를 골라 준비 완료를 눌러요. 혼자 준비하면 아무도 없는 트랙을 달리는 타임어택이 되고, 가장 빠른 한 바퀴가 트랙 랭킹에 올라가요. 신호등 3·2·1 뒤 GO!에 출발해 ${mcRaceLaps}바퀴를 먼저 도는 사람이 1등이에요. 1등이 들어오면 나머지는 ${mcGrace / 1000}초 안에 결승선을 넘어야 하고, 못 넘으면 완주 못 함으로 끝나요. 레이스 결과는 트랙 랭킹에 들어가지 않아요.</p>`],
     ],
-    foot: '게임 선택 → 미니카 레이싱에서 트랙과 차를 고르고 타임어택을 시작하세요. 레이스는 대기방에서 방을 만들어요.',
+    foot: '게임 선택 → 비켜슈발에서 트랙과 차를 고르고 타임어택을 시작하세요. 레이스는 대기방에서 방을 만들어요.',
   });
 }
 

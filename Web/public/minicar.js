@@ -208,7 +208,7 @@ function paintTrack(ctx, track, view) {
   ctx.restore();
   ctx.strokeStyle = '#ffffff88';
   ctx.lineWidth = 2;
-  for (let slot = 0; slot < 6; slot++) {
+  for (let slot = 0; slot < 8; slot++) {
     const spot = gridSlot(track, slot);
     ctx.save();
     ctx.translate(spot.x, spot.y);
@@ -552,7 +552,9 @@ export function playMinicar(root, { run, map, car, save, rankings, restart, choo
 
 // Each browser drives its own car on the room's clock and shares where it is; the other cars are drawn
 // from those reports, carried forward by their speed so they are not drawn where they were a moment ago.
-export function createRace({ userId, send, finish }) {
+// Alone in a room the race is a time attack: the car runs on the time attack engine and its inputs are recorded,
+// so the server can replay the run and put the best lap on the track's board through `run`.
+export function createRace({ userId, send, finish, run }) {
   const root = document.createElement('div');
   root.className = 'mc-stage-root';
   root.innerHTML = raceMarkup();
@@ -563,6 +565,7 @@ export function createRace({ userId, send, finish }) {
   const remotes = new Map();
   let room = null, track = null, camera = null, mine = null, spec = null;
   let tick = -Infinity, offset = -Infinity, frame, stopped = false, done = false, flash = null, mounted = false;
+  let solo = false, events = [], soloRun = null;
 
   const slotCar = player => makeCar(track.id, player.car ?? 0, player.slot, false);
 
@@ -571,11 +574,27 @@ export function createRace({ userId, send, finish }) {
     camera = createCamera(track, canvas);
     remotes.clear();
     const me = next.players.find(player => player.id === userId && !player.vacant);
-    mine = me ? slotCar(me) : null;
+    solo = Boolean(next.solo && me);
+    mine = solo ? makeRace(track.id, me.car ?? 0) : me ? slotCar(me) : null;
     spec = me ? cars[me.car ?? 0] : null;
-    tick = 0;
+    // The time attack engine counts its own lights, so its clock starts that much before GO.
+    tick = solo ? -countdownTicks : 0;
     done = Boolean(me && me.finish !== null);
     flash = null;
+    events = [];
+    soloRun = solo && !done && run ? run.start().catch(() => null) : null;
+  }
+
+  async function saveRun() {
+    const started = await soloRun;
+    if (!started || stopped) return;
+    const sub = flash?.sub;
+    try {
+      await run.save({ id: started.id, tick: mine.tick, events: events.filter(([at]) => at < mine.tick), car: room.players[0].car ?? 0 });
+      if (flash) flash = { ...flash, at: performance.now(), sub: sub + ' · 랭킹에 기록했어요' };
+    } catch (error) {
+      if (flash) flash = { ...flash, at: performance.now(), sub: error.message };
+    }
   }
 
   function remoteOf(player) {
@@ -588,16 +607,19 @@ export function createRace({ userId, send, finish }) {
     return remote;
   }
 
-  function step() {
-    const others = [];
-    for (const player of room.players) {
-      if (player.vacant || player.id === userId) continue;
-      const remote = remoteOf(player);
-      others.push({ x: remote.x, y: remote.y, vx: remote.vx, vy: remote.vy, mass: cars[player.car ?? 0].mass });
+  function stepSolo() {
+    const bits = done ? 0 : controls.bits();
+    if (setInput(mine, bits) && !done) {
+      const previous = events.at(-1);
+      if (previous?.[0] === mine.tick) previous[1] = bits;
+      else events.push([mine.tick, bits]);
     }
-    drive(mine, spec, track, done ? 0 : controls.bits());
-    bumpCars(mine, spec, others);
-    const lap = advanceLaps(mine, track, tick);
+    stepRace(mine);
+    return mine.lastLap?.ms ?? null;
+  }
+
+  function step() {
+    const lap = solo ? stepSolo() : stepTogether();
     if (lap !== null && !done) {
       const best = mine.best === lap && mine.laps.length > 1;
       flash = { at: performance.now(), text: formatLap(lap), sub: best ? '베스트 랩!' : `${mine.laps.length}/${raceLaps} 바퀴`, best };
@@ -606,11 +628,24 @@ export function createRace({ userId, send, finish }) {
         const time = Math.round(mine.lapStart * tickMs);
         flash = { at: performance.now(), text: '완주! ' + formatTime(time), sub: '최고 랩 ' + formatLap(mine.best), best: true };
         finish({ time, best: mine.best });
+        if (solo) void saveRun();
       }
     }
-    if (tick % sendEvery === 0) {
+    if (!solo && tick % sendEvery === 0) {
       send(JSON.stringify({ x: mine.x, y: mine.y, h: mine.h, vx: mine.vx, vy: mine.vy, s: mine.s, k: tick, lap: mine.laps.length, cp: mine.checkpoint }));
     }
+  }
+
+  function stepTogether() {
+    const others = [];
+    for (const player of room.players) {
+      if (player.vacant || player.id === userId) continue;
+      const remote = remoteOf(player);
+      others.push({ x: remote.x, y: remote.y, vx: remote.vx, vy: remote.vy, mass: cars[player.car ?? 0].mass });
+    }
+    drive(mine, spec, track, done ? 0 : controls.bits());
+    bumpCars(mine, spec, others);
+    return advanceLaps(mine, track, tick);
   }
 
   function moveRemotes(now) {
@@ -672,11 +707,11 @@ export function createRace({ userId, send, finish }) {
     if (mine) {
       const place = order.findIndex(entry => entry.player.id === userId) + 1;
       const current = done ? null : Math.max(0, Math.round((Math.max(0, tick) - mine.lapStart) * tickMs));
-      lapPanel(ctx, { lap: mine.laps.length + 1, laps: raceLaps, current, best: mine.best, place, field });
+      lapPanel(ctx, { lap: mine.laps.length + 1, laps: raceLaps, current, best: mine.best, place: solo ? 0 : place, field });
       speedBar(ctx, mine, spec);
     }
-    // The running order down the left side.
-    order.forEach(({ player }, index) => {
+    // The running order down the left side, when there is anyone to race.
+    if (!solo) order.forEach(({ player }, index) => {
       const y = (mine ? 168 : 24) + index * 24;
       ctx.fillStyle = player.id === userId ? '#ffd84dcc' : '#1f2b5c99';
       ctx.beginPath(); ctx.roundRect(14, y - 10, 180, 21, 8); ctx.fill();
@@ -684,8 +719,9 @@ export function createRace({ userId, send, finish }) {
         { size: 13, color: player.id === userId ? '#1f2b5c' : '#ffffff', outline: player.id !== userId });
     });
     paintMinimap(ctx, track, order.map(({ player, car }) => ({ x: car.x, y: car.y, color: cars[player.car ?? 0].color, mine: player.id === userId })));
-    if (tick < tickRate * .8) paintCountdown(ctx, -tick);
-    if (!mine && tick >= 0) hudText(ctx, '관전 중', hudW / 2, hudH - 28, { size: 16, align: 'center' });
+    if (target < tickRate * .8) paintCountdown(ctx, -target);
+    if (!mine && target >= 0) hudText(ctx, '관전 중', hudW / 2, hudH - 28, { size: 16, align: 'center' });
+    if (solo && target < 0) hudText(ctx, '혼자 달리는 타임어택 · 가장 빠른 한 바퀴가 랭킹에 올라가요', hudW / 2, hudH * .74, { size: 16, align: 'center' });
     lapFlash(ctx, flash, performance.now());
     frame = requestAnimationFrame(paint);
   }
