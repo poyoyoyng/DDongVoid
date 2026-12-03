@@ -40,21 +40,76 @@ export function startBluemarble(room, random, now) {
   note(room, `게임 시작 · 모두 ${won(money)}씩 · ${room.players[0].name}부터`);
 }
 
-// Money changes hands; a debtor short of cash sells lots to the bank at half price, cheapest first, and goes bankrupt
-// when even that is not enough. to is a seat, 'bank' or 'fund'.
-function charge(room, seat, amount, to, reason) {
+// Money changes hands. to is a seat, 'bank' or 'fund'. A debtor short of cash stops in the debt phase to pick which
+// lots to sell to the bank at half price, or to give up (resign) when even selling everything would not cover it;
+// then says how the move goes on after paying. Returns true while waiting for that choice.
+function charge(room, seat, amount, to, reason, then = null) {
   const player = room.players[seat];
-  if (amount <= 0 || player.bankrupt) return;
-  if (player.money < amount) liquidate(room, seat, amount);
+  if (amount <= 0 || player.bankrupt) return false;
+  if (player.money < amount) {
+    note(room, `${player.name} · ${reason} ${won(amount)}을 낼 돈이 모자랍니다`);
+    tell(room, seat, '돈이 모자라요 💸');
+    return wait(room, 'debt', { amount, to, reason, then });
+  }
+  pay(room, seat, amount, to, reason);
+  return false;
+}
+
+// Giving up on a debt: every lot goes to the bank at half price and the owner gets as much of the debt as that covers.
+function giveUp(room, seat) {
+  const player = room.players[seat];
+  const { amount, to, reason } = room.pending;
+  for (const pos of owned(room, seat)) sell(room, seat, pos);
+  note(room, `${player.name} · 땅을 모두 팔아 ${reason} ${won(transfer(room, seat, amount, to))}을 내고 포기`);
+}
+
+// Pays as much of amount as the player has; returns what was paid.
+function transfer(room, seat, amount, to) {
+  const player = room.players[seat];
   const paid = Math.min(player.money, amount);
   player.money -= paid;
   if (to === 'fund') room.fund += paid;
-  else if (to !== 'bank') room.players[to].money += paid;
-  if (paid < amount) {
+  // An owner who went out while the debtor was choosing gets nothing; the money goes to the bank.
+  else if (to !== 'bank' && !room.players[to].bankrupt) room.players[to].money += paid;
+  return paid;
+}
+
+function pay(room, seat, amount, to, reason) {
+  const player = room.players[seat];
+  if (transfer(room, seat, amount, to) < amount) {
     note(room, `${player.name} · ${reason} ${won(amount)}을 다 내지 못해 파산!`);
     tell(room, seat, '돈이 모자라 파산! 💸');
     bankrupt(room, seat);
   }
+}
+
+// Sells the picked lots (or, when the clock ran out, the cheapest first), pays the debt and goes on with the move.
+// Only the clock can bring this here with lots that do not cover the debt; then the debtor goes bankrupt.
+function settleDebt(room, seat, lots) {
+  const player = room.players[seat];
+  const { amount, to, reason, then } = room.pending;
+  for (const pos of lots) {
+    const price = sell(room, seat, pos);
+    note(room, `${player.name} · 돈이 모자라 ${nameOf(pos)}을(를) 은행에 ${won(price)}에 팔았습니다`);
+    tell(room, seat, `${nameOf(pos)} 팔기`, price);
+  }
+  if (player.money < amount) liquidate(room, seat, amount);
+  // Whoever charged already told the amount; this only says it has now been paid.
+  tell(room, seat, `${reason} ${won(amount)} 냈어요`);
+  pay(room, seat, amount, to, reason);
+  room.pending = null;
+  if (player.bankrupt || !then) return settle(room);
+  // The pawn sets off again from where it stopped, so the board walks this part as a new walk.
+  room.walk = { id: room.turn, moves: [] };
+  room.news = [];
+  if (then.kind === 'travel') {
+    note(room, `${player.name} · 🚀 ${nameOf(then.to)}(으)로 우주여행`);
+    tell(room, seat, `🚀 ${nameOf(then.to)}(으)로 우주여행`);
+    advance(room, seat, then.to, { kind: 'fly' });
+  } else {
+    advance(room, seat, then.to);
+  }
+  if (!land(room, seat)) settle(room);
 }
 
 function owned(room, seat) {
@@ -158,8 +213,7 @@ function land(room, seat) {
     }
     tell(room, seat, caught + ' 통행료', -amount);
     note(room, `${player.name} → ${room.players[estate.owner].name} · ${space.name} 통행료 ${won(amount)}`);
-    charge(room, seat, amount, estate.owner, '통행료');
-    return false;
+    return charge(room, seat, amount, estate.owner, '통행료');
   }
   switch (space.kind) {
     case 'key':
@@ -178,8 +232,7 @@ function land(room, seat) {
     case 'donate':
       note(room, `${player.name} · 사회복지기금 ${won(fundFee)} 내기`);
       tell(room, seat, '사회복지기금 내기', -fundFee);
-      charge(room, seat, fundFee, 'fund', '사회복지기금');
-      return false;
+      return charge(room, seat, fundFee, 'fund', '사회복지기금');
     case 'space':
       note(room, `${player.name} · 우주여행 정거장 도착 · 다음 차례에 원하는 곳으로 가요`);
       tell(room, seat, '우주여행 정거장 도착 🚀');
@@ -225,8 +278,7 @@ function drawKey(room, seat) {
         total + Object.entries(info.rates).reduce((sum, [part, rate]) => sum + room.estates[pos][part] * rate, 0), 0);
       note(room, amount ? `${player.name} · ${info.name} ${won(amount)}` : '건물이 없어서 낼 돈이 없어요');
       tell(room, seat, amount ? '건물 수만큼 세금' : '건물이 없어 세금 없음', -amount);
-      charge(room, seat, amount, 'bank', info.name);
-      return false;
+      return charge(room, seat, amount, 'bank', info.name);
     }
     case 'back':
       player.pos = (player.pos - info.steps + 40) % 40;
@@ -256,8 +308,7 @@ function drawKey(room, seat) {
       if (estate.owner !== null && estate.owner !== seat) {
         note(room, `${player.name} → ${room.players[estate.owner].name} · ${nameOf(info.via)} 탑승료 ${won(spaces[info.via].toll)}`);
         tell(room, seat, `${room.players[estate.owner].name}님의 ${nameOf(info.via)} 탑승료`, -spaces[info.via].toll);
-        charge(room, seat, spaces[info.via].toll, estate.owner, '탑승료');
-        if (player.bankrupt) return false;
+        if (charge(room, seat, spaces[info.via].toll, estate.owner, '탑승료', { kind: 'ride', to: info.to })) return true;
       }
       advance(room, seat, info.to);
       return land(room, seat);
@@ -266,8 +317,7 @@ function drawKey(room, seat) {
       player.money += info.amount;
       return false;
     case 'pay':
-      charge(room, seat, info.amount, 'bank', info.name);
-      return false;
+      return charge(room, seat, info.amount, 'bank', info.name);
     case 'gift': {
       let total = 0;
       for (const [other, giver] of room.players.entries()) {
@@ -368,10 +418,9 @@ function travel(room, seat, to) {
   else if (owner !== null && owner !== seat) {
     note(room, `${player.name} → ${room.players[owner].name} · 컬럼비아호 탑승료 ${won(spaceFee)}`);
     tell(room, seat, `${room.players[owner].name}님의 컬럼비아호 탑승료`, -spaceFee);
-    charge(room, seat, spaceFee, owner, '컬럼비아호 탑승료');
+    if (charge(room, seat, spaceFee, owner, '컬럼비아호 탑승료', { kind: 'travel', to })) return;
   }
   player.freeRide = false;
-  if (player.bankrupt) return settle(room);
   note(room, `${player.name} · 🚀 ${nameOf(to)}(으)로 우주여행`);
   tell(room, seat, `🚀 ${nameOf(to)}(으)로 우주여행`);
   advance(room, seat, to, { kind: 'fly' });
@@ -452,9 +501,18 @@ function act(room, seat, input, random) {
       } else {
         note(room, `${player.name} → ${owner.name} · ${nameOf(pending.pos)} 통행료 ${won(pending.amount)}`);
         tell(room, seat, '통행료 내기', -pending.amount);
-        charge(room, seat, pending.amount, pending.to, '통행료');
+        if (charge(room, seat, pending.amount, pending.to, '통행료')) return;
       }
       return settle(room);
+    }
+    case 'debt': {
+      requireThat(room.phase === 'debt', '지금은 땅을 팔 때가 아닙니다.');
+      const lots = input.lots;
+      requireThat(Array.isArray(lots) && new Set(lots).size === lots.length &&
+        lots.every(pos => integerIn(pos, 0, 39) && room.estates[pos]?.owner === seat), '팔 수 있는 내 땅을 골라 주세요.');
+      const raised = lots.reduce((total, pos) => total + saleValue(pos, room.estates[pos]), 0);
+      requireThat(player.money + raised >= pending.amount, '아직 돈이 모자랍니다. 팔 땅을 더 골라 주세요.');
+      return settleDebt(room, seat, lots);
     }
     default:
       requireThat(false, '알 수 없는 행동입니다.');
@@ -467,9 +525,10 @@ export function bluemarbleAction(room, player, input, now, random) {
   requireThat(!player.bankrupt, '파산해서 게임에서 빠졌습니다.');
   room.now = now;
   if (input.action === 'resign') {
+    const current = seat === room.index;
+    if (current && room.phase === 'debt') giveUp(room, seat);
     note(room, `${player.name} · 파산 선언`);
     tell(room, seat, '파산 선언 🏳️');
-    const current = seat === room.index;
     bankrupt(room, seat);
     if (room.status === 'playing' && current) nextPlayer(room);
   } else {
@@ -480,7 +539,8 @@ export function bluemarbleAction(room, player, input, now, random) {
   delete room.now;
 }
 
-// When the clock runs out the game plays the safe choice: roll, pass on buying or building, pay the toll, fly to 출발.
+// When the clock runs out the game plays the safe choice: roll, pass on buying or building, pay the toll, fly to 출발,
+// sell the cheapest lots to cover a debt (or go bankrupt when they cannot).
 export function expireBluemarble(room, now, random) {
   room.now = now;
   const seat = room.index;
@@ -490,6 +550,7 @@ export function expireBluemarble(room, now, random) {
   if (room.phase === 'roll') rollDice(room, seat, random);
   else if (room.phase === 'space') travel(room, seat, START);
   else if (room.phase === 'toll') act(room, seat, { action: 'toll', pass: player.money < room.pending.amount }, random);
+  else if (room.phase === 'debt') settleDebt(room, seat, []);
   else settle(room);
   room.turn++;
   delete room.now;

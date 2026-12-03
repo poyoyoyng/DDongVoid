@@ -331,13 +331,23 @@ function renderRoom() {
   // A scrolling log follows new lines while it is at the bottom, and stays put while someone reads back.
   const log = content.querySelector('[data-log-scroll]');
   const logAt = log && log.scrollHeight - log.scrollTop - log.clientHeight >= 4 ? log.scrollTop : null;
+  const sheetAt = content.querySelector('dialog[data-modal]')?.scrollTop;
   content.innerHTML = roomPage(room, user.id, ui);
+  // A window that must be answered (부루마불: lots to sell when short of cash) opens over everything and cannot be
+  // closed with Esc; it keeps its scroll across redraws.
+  const sheet = content.querySelector('dialog[data-modal]');
+  if (sheet) {
+    sheet.addEventListener('cancel', event => event.preventDefault());
+    sheet.showModal();
+    if (sheetAt) sheet.scrollTop = sheetAt;
+  }
   const board = kept && content.querySelector('[data-keep-scroll]');
   if (board) [board.scrollLeft, board.scrollTop] = kept;
   const nextLog = content.querySelector('[data-log-scroll]');
   if (nextLog) nextLog.scrollTop = logAt ?? nextLog.scrollHeight;
   fitRoomChat();
   updateDeadline();
+  paintHold();
   if (hold !== undefined) app.querySelector('[data-hold="' + hold + '"]')?.focus();
 }
 
@@ -559,8 +569,9 @@ function hopPawn(ghost, seat, pos, ms, fly = false) {
 }
 
 function updateDeadline() {
-  const timer = app.querySelector('[data-deadline]');
-  if (timer) timer.textContent = Math.max(0, Math.ceil((Number(timer.dataset.deadline) - Date.now()) / 1000)) + '초';
+  for (const timer of app.querySelectorAll('[data-deadline]')) {
+    timer.textContent = Math.max(0, Math.ceil((Number(timer.dataset.deadline) - Date.now()) / 1000)) + '초';
+  }
 }
 
 function connectRoom(id, token) {
@@ -651,6 +662,69 @@ async function sendAction(data) {
   }
 }
 
+// A button for something that cannot be taken back (giving up) acts only once it has been held down for holdTime, while a
+// bar fills it; letting go, sliding off or the button going away first does nothing.
+const holdTime = 2000;
+let holding = null;
+
+function startHold(button) {
+  if (holding || button.disabled) return;
+  const data = button.dataset.holdAction;
+  const token = generation;
+  holding = {
+    data, start: Date.now(),
+    timer: setTimeout(() => {
+      holding = null;
+      paintHold();
+      const still = [...app.querySelectorAll('[data-hold-action]')].some(other => other.dataset.holdAction === data);
+      if (token === generation && still) void sendAction(JSON.parse(data));
+    }, holdTime),
+  };
+  paintHold();
+}
+
+function stopHold() {
+  if (!holding) return;
+  clearTimeout(holding.timer);
+  holding = null;
+  paintHold();
+}
+
+// A redraw replaces the button, so its bar picks up again where it had got to.
+function paintHold() {
+  for (const button of app.querySelectorAll('[data-hold-action]')) {
+    const on = holding?.data === button.dataset.holdAction;
+    button.classList.toggle('holding', on);
+    button.style.setProperty('--held', on ? `-${Date.now() - holding.start}ms` : '0ms');
+  }
+}
+
+app.addEventListener('pointerdown', event => {
+  const button = event.target.closest('[data-hold-action]');
+  if (!button || event.button > 0) return;
+  event.preventDefault();
+  startHold(button);
+});
+document.addEventListener('pointerup', stopHold);
+document.addEventListener('pointercancel', stopHold);
+app.addEventListener('pointerout', event => {
+  const button = event.target.closest?.('[data-hold-action]');
+  if (button && !button.contains(event.relatedTarget) &&
+    event.relatedTarget?.closest?.('[data-hold-action]')?.dataset.holdAction !== holding?.data) stopHold();
+});
+app.addEventListener('keydown', event => {
+  const button = event.target.closest?.('[data-hold-action]');
+  if (!button || (event.key !== ' ' && event.key !== 'Enter')) return;
+  event.preventDefault();
+  if (!event.repeat) startHold(button);
+});
+app.addEventListener('keyup', event => {
+  if (event.key === ' ' || event.key === 'Enter') stopHold();
+});
+app.addEventListener('contextmenu', event => {
+  if (event.target.closest?.('[data-hold-action]')) event.preventDefault();
+});
+
 // A face-down 섯다 card opens at once on a tap, or slides its back off as it is dragged; past half its height it stays open.
 let drag = null;
 
@@ -730,6 +804,14 @@ app.addEventListener('click', async event => {
     } else {
       Object.assign(sp, { gems: [], card: null, back: [0, 0, 0, 0, 0, 0] });
     }
+    return renderRoom();
+  }
+  // 부루마불 lots ticked to sell when short of cash count only for this turn step; the window's button sends them.
+  if (button.dataset.bmSell !== undefined) {
+    const pos = Number(button.dataset.bmSell);
+    if (ui.bmSell?.turn !== room.turn) ui.bmSell = { turn: room.turn, lots: [] };
+    const lots = ui.bmSell.lots;
+    ui.bmSell.lots = lots.includes(pos) ? lots.filter(lot => lot !== pos) : [...lots, pos];
     return renderRoom();
   }
   if (button.dataset.bmCell !== undefined) {

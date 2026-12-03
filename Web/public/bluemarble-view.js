@@ -6,6 +6,10 @@ import {
 
 const act = (label, data, classes = '', disabled = false) =>
   `<button class="app-button ${classes}" type="button" data-action="${escape(JSON.stringify(data))}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+// Something that cannot be taken back (giving up) goes off only after the button is held down (app.js) while a bar fills it.
+const holdAct = (label, data, classes = '') =>
+  `<button class="app-button hold-button ${classes}" type="button" data-hold-action="${escape(JSON.stringify(data))}">
+    <span class="hold-fill" aria-hidden="true"></span><span class="hold-label">${label}<small>2초 동안 꾹 누르기</small></span></button>`;
 
 export const bluemarbleStage = room => `ROUND ${Math.min(room.round, maxRounds)} / ${maxRounds}`;
 
@@ -159,9 +163,53 @@ function controls(room, me, ui) {
     case 'toll':
       return `<div class="bm-controls"><p class="app-warn">${escape(room.players[pending.to].name)}님의 ${escape(spaces[pending.pos].name)} · 통행료 ${won(pending.amount)}</p>
         <div class="app-row">${act(`통행료 내기<small>${won(pending.amount)}</small>`, { action: 'toll', pass: false })}${act('우대권 쓰기<small>통행료 면제</small>', { action: 'toll', pass: true }, 'primary')}</div></div>`;
+    case 'debt':
+      return `<div class="bm-controls"><p class="app-warn">💸 돈이 모자라요 · 팔 땅을 골라 주세요</p></div>${debtSheet(room, me, ui)}`;
     default:
       return '';
   }
+}
+
+// Short of cash: a window over the board listing my lots to tick, what each fetches from the bank (half price),
+// and how much is still missing; or, when even all of them would not cover it, only the way to give up.
+// ui.bmSell (app.js) holds the ticked lots for this turn step only.
+function debtSheet(room, me, ui) {
+  const seat = room.players.indexOf(me);
+  const { amount, to, reason } = room.pending;
+  const picked = ui.bmSell?.turn === room.turn ? ui.bmSell.lots : [];
+  const lots = room.estates.flatMap((estate, pos) => estate?.owner === seat ? [pos] : [])
+    .sort((a, b) => saleValue(a, room.estates[a]) - saleValue(b, room.estates[b]));
+  const raised = picked.reduce((total, pos) => total + saleValue(pos, room.estates[pos]), 0);
+  const short = amount - me.money - raised;
+  const worth = lots.reduce((total, pos) => total + saleValue(pos, room.estates[pos]), 0);
+  const hopeless = me.money + worth < amount;
+  const whom = typeof to === 'number' ? `${escape(room.players[to].name)}님에게 ` : '';
+  const rows = lots.map(pos => {
+    const estate = room.estates[pos];
+    const on = picked.includes(pos);
+    const built = parts.filter(part => estate[part]).map(part => `${partNames[part]} ${estate[part]}`).join(' · ');
+    return `<li><button type="button" class="bm-sell-lot${on ? ' on' : ''}" data-bm-sell="${pos}" aria-pressed="${on}">
+      <span class="bm-sell-check" aria-hidden="true">${on ? '✔' : ''}</span>
+      <span class="bm-sell-name"><b>${escape(spaces[pos].name)}</b><small>${built || (spaces[pos].kind === 'city' ? '땅만' : '관광지 · 탈것')}</small></span>
+      <em>+${won(saleValue(pos, estate))}</em></button></li>`;
+  }).join('');
+  return `<dialog class="bm-sheet" data-modal aria-labelledby="bm-sheet-title">
+    <h3 id="bm-sheet-title">💸 돈이 모자라요</h3>
+    <p class="bm-sheet-why">${whom}${escape(reason)} <b>${won(amount)}</b>을 내야 해요.
+      ${hopeless ? '' : '은행에 반값으로 팔 땅을 골라 주세요.'} · <strong data-deadline="${room.deadline}"></strong></p>
+    ${hopeless ? `<p class="bm-sheet-hopeless">땅을 모두 팔아도 <b>${won(amount - me.money - worth)}</b>이 모자라요.
+      포기하면 땅을 모두 팔아 낼 수 있는 만큼 내고 파산해요.</p>` : ''}
+    <dl class="bm-sheet-sum">
+      <div><dt>내야 할 돈</dt><dd>${won(amount)}</dd></div>
+      <div><dt>가진 돈</dt><dd>${won(me.money)}</dd></div>
+      <div><dt>고른 땅 판 돈</dt><dd class="plus">+${won(raised)}</dd></div>
+      <div class="${short > 0 ? 'short' : 'enough'}"><dt>${short > 0 ? '아직 모자란 돈' : '내고 남는 돈'}</dt><dd>${won(Math.abs(short))}</dd></div>
+    </dl>
+    ${rows ? `<ul class="bm-sell-list">${rows}</ul>` : '<p class="app-muted">팔 수 있는 땅이 없어요.</p>'}
+    ${hopeless ? '' : act(short > 0 ? `${won(short)} 더 모자라요` : `${picked.length}곳 팔고 ${won(amount)} 내기`, { action: 'debt', lots: picked }, 'primary wide', short > 0)}
+    <p class="app-muted">${hopeless ? '시간이 지나면 파산해요.' : '시간이 지나면 싼 땅부터 팔아서 내요.'}</p>
+    <div class="bm-sheet-danger">${holdAct('포기하고 파산하기', { action: 'resign' }, 'danger-hold wide')}</div>
+  </dialog>`;
 }
 
 function players(room, me) {
@@ -202,9 +250,9 @@ export function bluemarbleView(room, me, ui) {
       ${result(room)}
       ${controls(room, me, ui)}
       ${players(room, me)}
-      ${me && room.status === 'playing' && !me.bankrupt ? act('파산 선언 (기권)', { action: 'resign' }, 'small danger bm-resign') : ''}
       ${deed(room, ui.bmCell ?? null, me, myTurn)}
       ${room.log?.length ? `<ol class="bm-log" data-log-scroll aria-label="활동 기록">${room.log.map(line => '<li>' + escape(line) + '</li>').join('')}</ol>` : ''}
+      ${me && room.status === 'playing' && !me.bankrupt ? holdAct('파산 선언 (기권)', { action: 'resign' }, 'small danger-hold bm-resign') : ''}
     </div></div>`;
 }
 

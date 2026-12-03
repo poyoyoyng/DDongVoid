@@ -640,7 +640,7 @@ function bluemarbleGuide() {
     stats: [['2~4명', 'P1부터 차례로'], [short(bmStartMoney(4)), `시작 자금 (2명이면 ${short(bmStartMoney(2))})`], [short(bmSalary), '출발 월급'], [`${maxRounds}라운드`, '끝나면 총자산 승부']],
     sections: [
       ['내 차례는 이렇게 해요', stepList(steps,
-        `한 번 고르는 데 <b>30초</b>예요. 시간이 지나면 주사위는 대신 굴려 주고, 땅 사기와 건물 짓기는 넘어가고, 우주여행은 출발로 가요. 굴리기 전에는 내 땅을 은행에 <b>반값</b>으로 팔 수 있어요.`)],
+        `한 번 고르는 데 <b>30초</b>예요. 시간이 지나면 주사위는 대신 굴려 주고, 땅 사기와 건물 짓기는 넘어가고, 우주여행은 출발로 가고, 팔 땅을 고르는 중이면 싼 땅부터 팔아요. 굴리기 전에는 내 땅을 은행에 <b>반값</b>으로 팔 수 있어요.`)],
       ['특별한 칸', `<ul class="guide-tips bm-guide-places">${specialPlaces.map(([title, text]) => `<li><h4>${title}</h4><p>${text}</p></li>`).join('')}</ul>`],
       ['땅값과 통행료', `<div class="guide-sab-scroll"><table class="guide-sab-table bm-guide-table"><thead><tr><th scope="col">땅</th><th scope="col">땅값</th>
           <th scope="col">${parts.map(part => partNames[part]).join(' · ')}</th><th scope="col">통행료: 땅</th><th scope="col">별장 1 · 2채</th><th scope="col">빌딩</th><th scope="col">호텔</th></tr></thead>
@@ -652,7 +652,7 @@ function bluemarbleGuide() {
       ['황금열쇠 (30장)', `<ul class="bm-guide-keys">${[...groups.values()].map(({ card, count }) =>
         `<li><b>${card.name}</b>${count > 1 ? `<em>${count}장</em>` : ''}<small>${card.text}</small></li>`).join('')}</ul>`],
       ['돈이 모자라면 · 끝나는 조건', `<div class="guide-upper">
-          <div><h4>돈이 모자라면</h4><p>낼 돈이 모자라면 내 땅을 <b>싼 것부터</b> 은행에 반값으로 팔아서 내요. 땅을 다 팔아도 모자라면 가진 돈을 모두 내고 <b>파산</b>해요. 파산한 사람의 땅은 은행으로 돌아가요.</p></div>
+          <div><h4>돈이 모자라면</h4><p>낼 돈이 모자라면 창이 떠서 은행에 반값으로 팔 내 땅을 <b>직접 골라요</b>. 시간이 지나면 싼 땅부터 팔아요. 땅을 다 팔아도 모자라면 <b>포기하고 파산하기</b>를 2초 동안 꾹 눌러 파산해요. 이때 땅을 모두 팔아 낼 수 있는 만큼 내요. 파산한 사람의 땅은 은행으로 돌아가요.</p></div>
           <div class="guide-bonus"><p>다른 사람이 모두 파산하면</p><strong>최후의 1인 승리!</strong>
             <p>${maxRounds}라운드가 끝나면 현금 + 땅값 + 건물값을 더한 <b>총자산</b>이 가장 많은 사람이 이겨요.</p></div>
         </div>`],

@@ -223,20 +223,94 @@ test('황금열쇠: 건물 세금은 건물 수만큼, 반액대매출은 가장
   assert.equal(room.players[0].money, money - 310_000 + 500_000);
 });
 
-test('돈이 모자라면 싼 땅부터 반값에 팔고, 그래도 모자라면 파산해 상대가 이긴다', () => {
-  const { room, roll } = table(2);
+test('땅을 다 팔아도 모자라면 바로 파산하지 않고, 포기하면 땅을 모두 팔아 낼 수 있는 만큼 내고 파산한다', () => {
+  const { room, play, roll } = table(2);
   room.estates[39] = { owner: 1, villa: 0, building: 0, hotel: 0 };
   room.estates[1] = { owner: 0, villa: 0, building: 0, hotel: 0 };
   room.estates[37] = { owner: 0, villa: 0, building: 0, hotel: 0 };
   room.players[0].money = 1_000_000;
   room.players[0].pos = 36;
   roll(0, 1, 2); // 서울 통행료 200만
+  assert.equal(room.phase, 'debt');
+  assert.equal(room.players[0].bankrupt, false);
+  const html = roomPage(roomView(room, '0'), '0', { connected: true });
+  assert.match(html, /땅을 모두 팔아도 <b>80만원<\/b>이 모자라요/);
+  assert.doesNotMatch(html, /"action":"debt"/);
+  assert.match(html, /data-hold-action="[^"]*resign[^"]*">[\s\S]*?포기하고 파산하기/);
+  assert.throws(() => play(0, { action: 'debt', lots: [1, 37] }), /아직 돈이 모자랍니다/);
+  play(0, { action: 'resign' });
   assert.equal(room.estates[1].owner, null);
   assert.equal(room.estates[37].owner, null);
   assert.equal(room.players[0].bankrupt, true);
   assert.equal(room.status, 'finished');
   assert.deepEqual(room.winners, ['1']);
   assert.equal(room.players[1].money, 2 * 2_930_000 + 1_000_000 + 25_000 + 175_000);
+});
+
+test('땅을 팔면 낼 수 있을 때는 팔 땅을 직접 고르고, 모자라게 고르면 거절한다', () => {
+  const { room, play, roll } = table(2);
+  room.estates[39] = { owner: 1, villa: 0, building: 0, hotel: 0 };
+  room.estates[1] = { owner: 0, villa: 0, building: 0, hotel: 0 };
+  room.estates[37] = { owner: 0, villa: 0, building: 0, hotel: 0 };
+  room.estates[36] = { owner: 0, villa: 0, building: 1, hotel: 1 };
+  room.players[0].money = 1_000_000;
+  room.players[0].pos = 33;
+  roll(0, 3, 3); // 서울 통행료 200만 · 더블
+  assert.equal(room.phase, 'debt');
+  assert.deepEqual(room.pending, { amount: 2_000_000, to: 1, reason: '통행료', then: null });
+  assert.equal(room.estates[1].owner, 0, '아직 아무 땅도 팔리지 않았다');
+  const html = roomPage(roomView(room, '0'), '0', { connected: true, bmSell: { turn: room.turn, lots: [36] } });
+  assert.match(html, /<dialog class="bm-sheet" data-modal/);
+  assert.match(html, /data-bm-sell="36"[^>]*aria-pressed="true"/);
+  assert.match(html, /아직 모자란 돈<\/dt><dd>2만 5천원/);
+  assert.throws(() => play(0, { action: 'debt', lots: [36] }), /아직 돈이 모자랍니다/);
+  assert.throws(() => play(0, { action: 'debt', lots: [39] }), /팔 수 있는 내 땅/);
+  play(0, { action: 'debt', lots: [36, 1] }); // 런던 97만 5천 + 타이베이 2만 5천
+  assert.equal(room.estates[36].owner, null);
+  assert.equal(room.estates[1].owner, null);
+  assert.equal(room.estates[37].owner, 0, '고르지 않은 땅은 남는다');
+  assert.equal(room.players[0].money, 0);
+  assert.equal(room.players[1].money, 2 * 2_930_000 + 2_000_000);
+  assert.equal(room.phase, 'roll', '더블이라 한 번 더 굴린다');
+  assert.equal(room.index, 0);
+});
+
+test('팔 땅을 고르다 시간이 지나면 싼 땅부터 팔고, 탈것 탑승료를 내고 나면 마저 간다', () => {
+  const { room, roll, random } = table(2);
+  const card = keyOf('ride', info => info.via === 15);
+  room.keyDeck.splice(room.keyDeck.indexOf(card), 1);
+  room.keyDeck.unshift(card);
+  room.estates[15] = { owner: 1, villa: 0, building: 0, hotel: 0 };
+  room.estates[3] = { owner: 0, villa: 0, building: 0, hotel: 0 };
+  room.estates[39] = { owner: 0, villa: 0, building: 0, hotel: 0 };
+  room.players[0].money = 260_000;
+  room.players[0].pos = 15;
+  roll(0, 1, 1); // 17 황금열쇠 · 항공여행 → 콩코드 탑승료 30만
+  assert.equal(room.phase, 'debt');
+  assert.equal(room.pending.then.kind, 'ride');
+  assert.ok(expireRoom(room, now + turnTime, random));
+  assert.equal(room.estates[3].owner, null, '싼 베이징부터');
+  assert.equal(room.estates[39].owner, 0, '서울은 남는다');
+  assert.equal(room.players[0].pos, 1, '타이베이에 도착');
+  assert.equal(room.players[1].money, 2 * 2_930_000 + 300_000);
+  assert.equal(room.players[0].money, 260_000 + 40_000 - 300_000 + salary);
+  assert.equal(room.walk.moves.at(-1).to, 1);
+});
+
+test('땅을 다 팔아도 모자란 채로 시간이 지나면 파산한다', () => {
+  const { room, roll, random } = table(3);
+  room.estates[39] = { owner: 1, villa: 0, building: 0, hotel: 0 };
+  room.estates[1] = { owner: 0, villa: 0, building: 0, hotel: 0 };
+  room.players[0].money = 100_000;
+  room.players[0].pos = 36;
+  roll(0, 1, 2); // 서울 통행료 200만
+  assert.equal(room.phase, 'debt');
+  assert.ok(expireRoom(room, now + turnTime, random));
+  assert.equal(room.players[0].bankrupt, true);
+  assert.equal(room.estates[1].owner, null);
+  assert.equal(room.players[1].money, 2_930_000 + 125_000);
+  assert.equal(room.status, 'playing');
+  assert.equal(room.index, 1);
 });
 
 test('파산 선언하면 땅을 은행에 돌려주고 남은 사람끼리 계속한다', () => {
@@ -276,6 +350,13 @@ test('시간이 지나면 대신 굴리고, 살지 고르는 중이면 사지 �
   assert.equal(room.index, 1);
 });
 
+// Short of cash: sell every lot when that covers the debt, or give up.
+function debtChoice(room, seat) {
+  const lots = room.estates.flatMap((estate, pos) => estate?.owner === seat ? [pos] : []);
+  const worth = lots.reduce((total, pos) => total + Math.floor(estateValue(pos, room.estates[pos]) / 2), 0);
+  return room.players[seat].money + worth >= room.pending.amount ? { action: 'debt', lots } : { action: 'resign' };
+}
+
 test('무작위로 여러 판을 끝까지 두어도 규칙이 깨지지 않는다', () => {
   for (let game = 0; game < 40; game++) {
     let seed = game * 7919 + 1;
@@ -296,6 +377,7 @@ test('무작위로 여러 판을 끝까지 두어도 규칙이 깨지지 않는�
         roll: [{ action: 'roll' }], space: [{ action: 'travel', to: (random(39) + 31) % 40 }],
         buy: [{ action: 'buy' }, { action: 'skip' }], build: [{ action: 'build', part: ['villa', 'building', 'hotel'][random(3)] }, { action: 'skip' }],
         toll: [{ action: 'toll', pass: true }, { action: 'toll', pass: false }],
+        debt: room.phase === 'debt' && [debtChoice(room, seat)],
       }[room.phase];
       try {
         act(seat, options[random(options.length)]);

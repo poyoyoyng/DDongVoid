@@ -1072,6 +1072,50 @@ dialog .form-error { color: #a53745; margin: 0; }
 .bm-controls .app-warn, .bm-controls .app-muted { margin: 0; }
 .bm-controls .app-row { margin-top: 0; }
 .bm-controls > .app-button.wide { margin-top: 0; }
+/* Short of cash: the window to pick lots to sell opens over the whole room (showModal in app.js). */
+dialog.bm-sheet[open] { display: grid; }
+dialog.bm-sheet { gap: 10px; width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 18px; overflow-y: auto; overscroll-behavior: contain;
+  border: 2px solid var(--app-peach); border-radius: 16px; background: #17271f; color: var(--app-text); box-shadow: 0 20px 50px #0008; }
+dialog.bm-sheet::backdrop { background: #0b1410b3; backdrop-filter: blur(3px); }
+.bm-sheet h3 { margin: 0; color: var(--app-peach); font-size: 19px; }
+dialog .bm-sheet-why { margin: 0; color: var(--app-muted); font-size: 13.5px; line-height: 1.5; }
+.bm-sheet-why b { color: #ff8f86; }
+.bm-sheet-why strong { color: var(--app-text); }
+.bm-sheet-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; }
+.bm-sheet-sum div { padding: 7px 10px; border-radius: 10px; background: var(--app-inner); }
+.bm-sheet-sum dt { color: var(--app-muted); font-size: 12px; }
+.bm-sheet-sum dd { margin: 0; font-size: 16px; font-weight: 850; font-variant-numeric: tabular-nums; }
+.bm-sheet-sum .plus { color: var(--app-mint); }
+.bm-sheet-sum .short { background: #3a1f1f; }
+.bm-sheet-sum .short dd { color: #ff8f86; }
+.bm-sheet-sum .enough { background: #1f3a2d; }
+.bm-sheet-sum .enough dd { color: var(--app-mint); }
+.bm-sell-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.bm-sell-lot { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 11px; border: 1px solid #395447; border-radius: 10px;
+  background: var(--app-inner); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.bm-sell-lot:hover { border-color: var(--app-mint); }
+.bm-sell-lot.on { border-color: var(--app-mint); background: #31583f; }
+.bm-sell-check { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border: 2px solid var(--app-mint); border-radius: 6px; color: #10241a; font-size: 14px; font-weight: 900; }
+.bm-sell-lot.on .bm-sell-check { background: var(--app-mint); }
+.bm-sell-name { display: grid; flex: 1; min-width: 0; }
+.bm-sell-name b { font-size: 14px; overflow-wrap: anywhere; }
+.bm-sell-name small { color: var(--app-muted); font-size: 12px; }
+.bm-sell-lot em { color: var(--app-gold); font-style: normal; font-weight: 850; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bm-sheet > .app-button.wide { margin-top: 0; }
+dialog .bm-sheet-hopeless { margin: 0; padding: 9px 11px; border-radius: 10px; background: #3a1f1f; color: #ffc9c4; font-size: 13.5px; line-height: 1.5; }
+.bm-sheet-hopeless b { color: #ff8f86; }
+.bm-sheet-danger { margin-top: 6px; padding-top: 12px; border-top: 1px dashed #5a3a35; }
+/* Hold to confirm: a red outline that fills up while held down (app.js), so it is hard to set off by accident. */
+.hold-button { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hold-button .hold-label { position: relative; display: grid; gap: 1px; }
+.hold-fill { position: absolute; inset: 0; background: #c7372c; transform: scaleX(0); transform-origin: left; }
+.hold-button.holding .hold-fill { animation: hold-fill 2s linear var(--held, 0ms) forwards; }
+@keyframes hold-fill { to { transform: scaleX(1); } }
+.app-button.danger-hold { border: 1.5px solid #c7372c; background: #2a1715; color: #ff9d94; }
+.app-button.danger-hold:hover { background: #3a1d1a; }
+.app-button.danger-hold.holding { color: #fff; }
+@media (prefers-reduced-motion: reduce) { .hold-button.holding .hold-fill { animation-timing-function: steps(4); } }
+dialog.bm-sheet .app-muted { margin: 0; color: var(--app-muted); font-size: 12px; text-align: center; }
 .bm-players { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .bm-players li { display: flex; align-items: flex-start; gap: 9px; padding: 9px 11px; border: 1px solid #395447; border-radius: 10px; background: var(--app-inner); }
 .bm-players li > .bm-pawn { width: 34px; height: 34px; }
