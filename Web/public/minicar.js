@@ -303,6 +303,34 @@ function paintMinimap(ctx, track, dots, left, top) {
   }
 }
 
+// "비켜 슈발!" pops up beside a car for a second after it passes someone.
+const bubbleMs = 1000;
+
+function paintBubble(ctx, car, age, size) {
+  const pop = Math.min(1, age / 120);
+  const fade = Math.min(1, (bubbleMs - age) / 250);
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, fade);
+  ctx.translate(car.x + 20 * size, car.y - 30 * size);
+  ctx.scale(size * (.6 + .4 * pop), size * (.6 + .4 * pop));
+  ctx.font = '900 15px "Malgun Gothic", sans-serif';
+  const width = ctx.measureText('비켜 슈발!').width + 20;
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#1f2b5c';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(0, -26, width, 28, 12);
+  ctx.moveTo(10, 2); ctx.lineTo(-6, 14); ctx.lineTo(22, 2);
+  ctx.fill(); ctx.stroke();
+  // Hide the line where the tail meets the box.
+  ctx.fillRect(11, -1, 10, 4);
+  ctx.fillStyle = '#e8364f';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('비켜 슈발!', 10, -12);
+  ctx.restore();
+}
+
 function paintCountdown(ctx, ticksToGo) {
   const lit = ticksToGo > 0 ? Math.min(3, Math.ceil(ticksToGo / tickRate)) : 0;
   const go = ticksToGo <= 0;
@@ -608,6 +636,9 @@ export function createRace({ userId, send, finish, run }) {
   let room = null, track = null, camera = null, mine = null, spec = null;
   let tick = -Infinity, offset = -Infinity, frame, stopped = false, done = false, flash = null, mounted = false;
   let solo = false, events = [], soloRun = null;
+  // The running order a frame ago, and when each car last said "비켜 슈발!".
+  let previousOrder = [];
+  const bubbles = new Map();
 
   const slotCar = player => makeCar(track.id, player.car ?? 0, player.slot, false);
 
@@ -624,6 +655,8 @@ export function createRace({ userId, send, finish, run }) {
     done = Boolean(me && me.finish !== null);
     flash = null;
     events = [];
+    previousOrder = [];
+    bubbles.clear();
     soloRun = solo && !done && run ? run.start().catch(() => null) : null;
   }
 
@@ -709,6 +742,22 @@ export function createRace({ userId, send, finish, run }) {
     }
   }
 
+  // A car has passed someone when a car that was ahead of it a frame ago is now behind it. Someone leaving
+  // the race lifts the others without passing anyone, and two cars side by side swapping places say it at
+  // most once every 2.5 seconds each.
+  function spotOvertakes(order, now, target) {
+    const ids = order.map(({ player }) => player.id);
+    if (!solo && target > 0) {
+      ids.forEach((id, place) => {
+        const was = previousOrder.indexOf(id);
+        if (was < 0 || order[place].player.finish !== null) return;
+        const passed = previousOrder.slice(0, was).some(other => ids.indexOf(other) > place);
+        if (passed && now - (bubbles.get(id) ?? -Infinity) > 2500) bubbles.set(id, now);
+      });
+    }
+    previousOrder = ids;
+  }
+
   function standings() {
     return room.players.filter(player => !player.vacant).map(player => {
       const car = player.id === userId && mine ? mine : remoteOf(player);
@@ -732,6 +781,7 @@ export function createRace({ userId, send, finish, run }) {
     } else tick = target;
     moveRemotes(now);
     const order = standings();
+    spotOvertakes(order, now, target);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (mine) camera.follow(mine);
     else camera.overview();
@@ -744,6 +794,10 @@ export function createRace({ userId, send, finish, run }) {
       paintCar(ctx, car, player.car ?? 0, { label: player.name, faded: player.finish !== null, size });
     }
     if (mine) paintCar(ctx, mine, room.players.find(player => player.id === userId).car ?? 0, { label: '나', mine: true });
+    for (const { player, car } of order) {
+      const age = now - (bubbles.get(player.id) ?? -Infinity);
+      if (age < bubbleMs) paintBubble(ctx, car, age, player.id === userId ? 1 : size);
+    }
     startHud(ctx);
     const field = order.length;
     const rows = solo ? [] : order.map(({ player, car }) => ({
