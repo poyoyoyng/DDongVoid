@@ -9,7 +9,7 @@ import { bluemarbleStage, bluemarbleView } from './bluemarble-view.js';
 import { maxRounds as bluemarbleRounds, salary as bluemarbleSalary, startMoney as bluemarbleMoney, won as bluemarbleWon } from './bluemarble.js';
 import { cardArt as splendorCard, chip as splendorChip, splendorStage, splendorView } from './splendor-view.js';
 import { carArt, minicarRoom } from './minicar-view.js';
-import { raceLaps } from './minicar-model.js';
+import { finishGrace, raceLaps } from './minicar-model.js';
 
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -219,7 +219,7 @@ const waitingNotes = {
   seotda: `2~4명이 참가하고 모두 준비하면 시작합니다.<br>판마다 기본 판돈 ${won(baseBet)}을 내고, 패를 한 장씩 두 번 받으며 베팅해요.`,
   saboteur: '3~10명이 참가하고 모두 준비하면 시작합니다.<br>광부 팀 vs 방해꾼 팀! 역할은 비밀이에요. 금을 찾으면 광부 팀 모두, 카드가 다 떨어지면 방해꾼 팀 모두 이겨요.',
   davinci: '2~4명이 참가하고 모두 준비하면 시작합니다.<br>2~3명은 4장, 4명은 3장씩 받아요. 상대의 숨겨진 숫자를 맞혀 모두 공개시키고 마지막까지 살아남으세요.',
-  minicar: `1~8명이 참가하고 모두 준비하면 ${raceLaps}바퀴 레이스가 시작됩니다. 혼자면 아무도 없는 트랙을 달리는 타임어택이 되고, 가장 빠른 한 바퀴가 트랙 랭킹에 올라가요.<br>방장이 트랙을, 각자 자기 차를 고르세요. 여럿이 달리면 1등이 들어온 뒤 30초 안에 결승선을 넘어야 해요.`,
+  minicar: `1~8명이 참가하고 모두 준비하면 ${raceLaps}바퀴 레이스가 시작됩니다. 혼자면 아무도 없는 트랙을 달리는 타임어택이 되고, 가장 빠른 한 바퀴가 트랙 랭킹에 올라가요.<br>방장이 트랙을, 각자 자기 차를 고르세요. 여럿이 달리면 1등이 들어온 뒤 ${finishGrace / 1000}초 안에 결승선을 넘어야 해요.`,
   splendor: '2~4명이 참가하고 모두 준비하면 무작위로 정한 선 플레이어부터 시작합니다.<br>보석을 모아 개발 카드를 사고, 카드 보너스로 귀족을 맞이하세요. 누군가 15점을 넘기면 그 라운드가 끝날 때 가장 점수가 높은 사람이 이겨요.',
   bluemarble: `2~4명이 참가하고 모두 준비하면 P1부터 시작합니다.<br>${bluemarbleWon(bluemarbleMoney(4))}(2명이면 ${bluemarbleWon(bluemarbleMoney(2))})으로 출발해 출발을 지날 때마다 월급 ${bluemarbleWon(bluemarbleSalary)}! 혼자 남거나 ${bluemarbleRounds}라운드 뒤 총자산이 가장 많으면 이겨요.`,
 };

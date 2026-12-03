@@ -269,28 +269,38 @@ function hudText(ctx, text, x, y, { size = 16, color = '#ffffff', align = 'left'
   ctx.fillText(text, x, y);
 }
 
-function paintMinimap(ctx, track, dots) {
+const minimapWidth = 200;
+const minimapHeight = track => {
   const { bounds } = scenery(track);
-  const width = 170;
-  const scale = width / (bounds.maxX - bounds.minX);
-  const height = (bounds.maxY - bounds.minY) * scale;
-  const left = hudW - width - 14, top = 14;
+  return (bounds.maxY - bounds.minY) * minimapWidth / (bounds.maxX - bounds.minX);
+};
+
+// The whole track small, every car a dot with its place in it (mine ringed in white), drawn from the last one up.
+function paintMinimap(ctx, track, dots, left, top) {
+  const { bounds, centre } = scenery(track);
+  const scale = minimapWidth / (bounds.maxX - bounds.minX);
+  const height = minimapHeight(track);
   ctx.fillStyle = '#1f2b5c99';
-  ctx.beginPath(); ctx.roundRect(left - 6, top - 6, width + 12, height + 12, 12); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(left, top, minimapWidth + 12, height + 12, 12); ctx.fill();
   ctx.save();
-  ctx.translate(left - bounds.minX * scale, top - bounds.minY * scale);
+  ctx.translate(left + 6 - bounds.minX * scale, top + 6 - bounds.minY * scale);
   ctx.scale(scale, scale);
   ctx.strokeStyle = '#ffffffaa';
   ctx.lineWidth = track.half * 1.2;
   ctx.lineJoin = 'round';
-  ctx.stroke(scenery(track).centre);
-  for (const dot of dots) {
+  ctx.stroke(centre);
+  ctx.restore();
+  // The start line.
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(left + 6 + (track.xs[0] - bounds.minX) * scale - 1.5, top + 6 + (track.ys[0] - bounds.minY) * scale - 5, 3, 10);
+  for (const dot of [...dots].reverse()) {
+    const x = left + 6 + (dot.x - bounds.minX) * scale, y = top + 6 + (dot.y - bounds.minY) * scale;
     ctx.fillStyle = dot.color;
     ctx.strokeStyle = dot.mine ? '#ffffff' : '#1f2b5c';
-    ctx.lineWidth = 30;
-    ctx.beginPath(); ctx.arc(dot.x, dot.y, dot.mine ? 70 : 55, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = dot.mine ? 2.5 : 1.5;
+    ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (dot.label) hudText(ctx, dot.label, x, y + .5, { size: 10, align: 'center', color: '#1f2b5c', outline: false, weight: 900 });
   }
-  ctx.restore();
 }
 
 function paintCountdown(ctx, ticksToGo) {
@@ -311,10 +321,8 @@ function createCamera(track, canvas) {
   const camera = { x: track.xs[0], y: track.ys[0], zoom: .9, ready: false };
   return {
     follow(car) {
-      const tx = car.x + car.vx * .32, ty = car.y + car.vy * .32;
-      if (!camera.ready) Object.assign(camera, { x: tx, y: ty, ready: true });
-      camera.x += (tx - camera.x) * .12;
-      camera.y += (ty - camera.y) * .12;
+      camera.x = car.x;
+      camera.y = car.y;
       camera.zoom = followZoom(canvas);
     },
     overview() {
@@ -368,13 +376,45 @@ function createControls(root, signal, onChange, { ignore } = {}) {
   };
 }
 
-function lapPanel(ctx, { lap, laps, current, best, place, field }) {
+const shortName = name => name.length > 8 ? name.slice(0, 7) + '…' : name;
+
+// The top left of the screen, with my car always in the middle: my place, lap and times, then everyone's
+// place and lap as it happens, then the minimap. A minimap that would run into the speed bar goes top right.
+function sidePanel(ctx, { track, lap, laps, current, best, place, field, rows = [], dots }) {
+  const left = 14, width = 212;
+  let top = 14;
+  const own = 92;
   ctx.fillStyle = '#1f2b5c99';
-  ctx.beginPath(); ctx.roundRect(14, 14, 218, place ? 132 : 104, 14); ctx.fill();
-  hudText(ctx, `LAP ${Math.min(lap, laps)}/${laps}`, 28, 36, { size: 15, color: '#cfe6ff' });
-  hudText(ctx, formatTime(current), 28, 66, { size: 26 });
-  hudText(ctx, '최고 랩 ' + formatLap(best), 28, 96, { size: 14, color: '#ffd84d' });
-  if (place) hudText(ctx, `${place}위 / ${field}`, 28, 124, { size: 18, color: '#ffffff' });
+  ctx.beginPath(); ctx.roundRect(left, top, width, own, 14); ctx.fill();
+  if (place) hudText(ctx, `${place}위`, left + 14, top + 24, { size: 24, color: '#ffd84d', weight: 900 });
+  if (place) hudText(ctx, `/ ${field}명`, left + 14 + ctx.measureText(`${place}위`).width + 6, top + 26, { size: 14, color: '#cfe6ff' });
+  hudText(ctx, `LAP ${Math.min(lap, laps)}/${laps}`, place ? left + width - 14 : left + 14, top + 24,
+    { size: 15, color: '#cfe6ff', align: place ? 'right' : 'left' });
+  hudText(ctx, current == null ? '완주!' : formatTime(current), left + 14, top + 54, { size: 23 });
+  hudText(ctx, '최고 랩 ' + formatLap(best), left + 14, top + 79, { size: 13, color: '#ffd84d' });
+  top += own + 8;
+  if (rows.length) {
+    const rowHeight = 21;
+    ctx.fillStyle = '#1f2b5c99';
+    ctx.beginPath(); ctx.roundRect(left, top, width, rows.length * rowHeight + 10, 12); ctx.fill();
+    rows.forEach((row, index) => {
+      const y = top + 5 + index * rowHeight + rowHeight / 2;
+      if (row.mine) {
+        ctx.fillStyle = '#ffd84d44';
+        ctx.beginPath(); ctx.roundRect(left + 4, y - rowHeight / 2 + 1, width - 8, rowHeight - 2, 7); ctx.fill();
+      }
+      hudText(ctx, String(index + 1), left + 18, y, { size: 13, align: 'center', color: row.mine ? '#ffd84d' : '#ffffff' });
+      ctx.fillStyle = row.color;
+      ctx.beginPath(); ctx.arc(left + 36, y, 5.5, 0, Math.PI * 2); ctx.fill();
+      hudText(ctx, shortName(row.name), left + 48, y, { size: 12, color: row.out ? '#cfe6ff88' : '#ffffff' });
+      hudText(ctx, row.finish != null ? '🏁 ' + formatTime(row.finish) : row.out ? '나감' : `${row.lap}/${laps}바퀴`,
+        left + width - 10, y, { size: 11, align: 'right', color: row.finish != null ? '#ffd84d' : '#cfe6ff' });
+    });
+    top += rows.length * rowHeight + 18;
+  }
+  const height = minimapHeight(track) + 12;
+  if (top + height > hudH - 54) paintMinimap(ctx, track, dots, hudW - minimapWidth - 26, 14);
+  else paintMinimap(ctx, track, dots, left, top);
 }
 
 function speedBar(ctx, car, spec) {
@@ -528,9 +568,11 @@ export function playMinicar(root, { run, map, car, save, rankings, restart, choo
     paintCar(ctx, state, car);
     startHud(ctx);
     const ticks = raceTicks(state);
-    lapPanel(ctx, { lap: state.laps.length + 1, laps: soloLaps, current: Math.round((ticks - state.lapStart) * tickMs), best: state.best });
+    sidePanel(ctx, {
+      track, lap: state.laps.length + 1, laps: soloLaps, current: Math.round((ticks - state.lapStart) * tickMs), best: state.best,
+      dots: [{ x: state.x, y: state.y, color: spec.color, mine: true }],
+    });
     speedBar(ctx, state, spec);
-    paintMinimap(ctx, track, [{ x: state.x, y: state.y, color: spec.color, mine: true }]);
     if (state.tick < countdownTicks + tickRate * .8) paintCountdown(ctx, countdownTicks - state.tick);
     lapFlash(ctx, flash, performance.now());
     if (!stopped) frame = requestAnimationFrame(paint);
@@ -704,21 +746,32 @@ export function createRace({ userId, send, finish, run }) {
     if (mine) paintCar(ctx, mine, room.players.find(player => player.id === userId).car ?? 0, { label: '나', mine: true });
     startHud(ctx);
     const field = order.length;
+    const rows = solo ? [] : order.map(({ player, car }) => ({
+      name: player.name, color: cars[player.car ?? 0].color, mine: player.id === userId, finish: player.finish,
+      lap: Math.min(raceLaps, (player.id === userId && mine ? mine.laps.length : car.lap) + 1),
+    }));
+    const dots = order.map(({ player, car }, index) => ({
+      x: car.x, y: car.y, color: cars[player.car ?? 0].color, mine: player.id === userId, label: solo ? '' : String(index + 1),
+    }));
     if (mine) {
       const place = order.findIndex(entry => entry.player.id === userId) + 1;
       const current = done ? null : Math.max(0, Math.round((Math.max(0, tick) - mine.lapStart) * tickMs));
-      lapPanel(ctx, { lap: mine.laps.length + 1, laps: raceLaps, current, best: mine.best, place: solo ? 0 : place, field });
+      sidePanel(ctx, { track, lap: mine.laps.length + 1, laps: raceLaps, current, best: mine.best, place: solo ? 0 : place, field, rows, dots });
       speedBar(ctx, mine, spec);
+    } else {
+      // Watching: the whole track is on screen, so only the running order and the minimap.
+      sidePanel(ctx, { track, lap: Math.min(raceLaps, Math.max(0, ...rows.map(row => row.lap))), laps: raceLaps, current: Math.max(0, Math.round(target * tickMs)),
+        best: null, place: 0, field, rows, dots });
     }
-    // The running order down the left side, when there is anyone to race.
-    if (!solo) order.forEach(({ player }, index) => {
-      const y = (mine ? 168 : 24) + index * 24;
-      ctx.fillStyle = player.id === userId ? '#ffd84dcc' : '#1f2b5c99';
-      ctx.beginPath(); ctx.roundRect(14, y - 10, 180, 21, 8); ctx.fill();
-      hudText(ctx, `${index + 1}. ${player.name}${player.finish !== null ? ' 🏁' : ''}`, 22, y + 1,
-        { size: 13, color: player.id === userId ? '#1f2b5c' : '#ffffff', outline: player.id !== userId });
-    });
-    paintMinimap(ctx, track, order.map(({ player, car }) => ({ x: car.x, y: car.y, color: cars[player.car ?? 0].color, mine: player.id === userId })));
+    // Once the winner is in, everyone sees the seconds left before the race ends.
+    const winner = room.players.find(player => player.place === 1);
+    if (winner && !solo && Number.isFinite(room.deadline)) {
+      const left = Math.max(0, Math.ceil((room.deadline - serverNow) / 1000));
+      ctx.fillStyle = '#1f2b5ccc';
+      ctx.beginPath(); ctx.roundRect(hudW / 2 - 150, 14, 300, 66, 16); ctx.fill();
+      hudText(ctx, `🏁 ${shortName(winner.name)} 1등 도착!`, hudW / 2, 34, { size: 15, align: 'center', color: '#ffd84d' });
+      hudText(ctx, `종료까지 ${left}초`, hudW / 2, 60, { size: 22, align: 'center', color: left <= 3 ? '#ff6b7d' : '#ffffff', weight: 900 });
+    }
     if (target < tickRate * .8) paintCountdown(ctx, -target);
     if (!mine && target >= 0) hudText(ctx, '관전 중', hudW / 2, hudH - 28, { size: 16, align: 'center' });
     if (solo && target < 0) hudText(ctx, '혼자 달리는 타임어택 · 가장 빠른 한 바퀴가 랭킹에 올라가요', hudW / 2, hudH * .74, { size: 16, align: 'center' });

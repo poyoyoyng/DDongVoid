@@ -356,3 +356,21 @@ test('방은 1~8명이고, 혼자 준비하면 바로 타임어택이 시작된�
   pairPlay(1, { action: 'ready', ready: true });
   assert.equal(pair.solo, false);
 });
+
+test('8명은 실제 그리드처럼 좌우로 엇갈려 한 대씩 뒤에 서고, 모두 출발선 뒤 직선 위에 있다', async () => {
+  const { gridSlot } = await import('../public/minicar-model.js');
+  for (const track of maps) {
+    const spots = Array.from({ length: 8 }, (_, slot) => gridSlot(track, slot));
+    for (let slot = 0; slot < 8; slot++) {
+      const spot = spots[slot];
+      for (const other of spots.slice(slot + 1)) assert.ok(Math.hypot(spot.x - other.x, spot.y - other.y) > 44, track.id);
+      // Along the straight the line starts: every car faces the same way.
+      assert.ok(Math.abs(Math.atan2(Math.sin(spot.h - spots[0].h), Math.cos(spot.h - spots[0].h))) < .12, track.id + ' ' + slot);
+      if (slot) {
+        const side = (spot.x - track.xs[0]) * -track.uy[0] + (spot.y - track.ys[0]) * track.ux[0];
+        const before = (spots[slot - 1].x - track.xs[0]) * -track.uy[0] + (spots[slot - 1].y - track.ys[0]) * track.ux[0];
+        assert.ok(Math.sign(side) !== Math.sign(before), '좌우로 엇갈린다');
+      }
+    }
+  }
+});

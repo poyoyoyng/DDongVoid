@@ -10,7 +10,7 @@ export const raceLaps = 3;
 // A race: the lights take raceCountdown ms from the start to GO, so every browser has the race before it begins.
 // Once someone finishes the rest have finishGrace ms, and no race runs longer than raceLimit ms after GO.
 export const raceCountdown = 4500;
-export const finishGrace = 30_000;
+export const finishGrace = 10_000;
 export const raceLimit = 6 * 60 * 1000;
 export const maxTicks = countdownTicks + 10 * 60 * tickRate;
 export const carRadius = 11;
@@ -99,7 +99,7 @@ const mapList = [
   {
     id: 'spa', name: '스파', level: '중간', theme: 'forest', half: 68, ground: '#5fae5a', road: '#585e72',
     motif: '벨기에 스파 프랑코샹을 따라 만든 숲속 코스. 라 수르스 헤어핀, 오 루즈, 긴 케멜 직선, 버스 스톱 시케인.',
-    points: [[300, 1150], [300, 820], [320, 620], [420, 520], [540, 560], [575, 690], [670, 850], [800, 800], [910, 690],
+    points: [[300, 1060], [300, 820], [320, 620], [420, 520], [540, 560], [575, 690], [670, 850], [800, 800], [910, 690],
       [1200, 560], [1600, 440], [1900, 360], [2090, 360], [2200, 470], [2340, 480], [2450, 560], [2500, 720], [2400, 860],
       [2200, 880], [2050, 980], [2100, 1150], [2280, 1250], [2350, 1420], [2200, 1560], [1800, 1580], [1300, 1560], [900, 1490],
       [680, 1490], [520, 1420], [380, 1470], [300, 1330]],
@@ -108,7 +108,7 @@ const mapList = [
   {
     id: 'monaco', name: '모나코', level: '어려움', theme: 'city', half: 58, ground: '#c9ccd4', road: '#4f5468', water: [1380, 620, 650, 500],
     motif: '모나코 시가지 서킷을 따라 만든 좁은 골목 코스. 직각 코너, 그랜드 호텔 헤어핀, 터널, 수영장 시케인.',
-    points: [[1450, 1400], [900, 1400], [740, 1400], [650, 1320], [640, 900], [600, 700], [680, 560], [820, 520], [1000, 520],
+    points: [[1270, 1400], [900, 1400], [740, 1400], [650, 1320], [640, 900], [600, 700], [680, 560], [820, 520], [1000, 520],
       [1080, 600], [1085, 760], [1120, 850], [1230, 860], [1270, 770], [1265, 680], [1270, 560], [1360, 480], [1600, 460],
       [1900, 520], [2110, 690], [2190, 840], [2130, 960], [2200, 1090], [2140, 1190], [2000, 1215], [1880, 1240], [1780, 1300],
       [1680, 1270], [1610, 1320], [1580, 1390]],
@@ -233,9 +233,10 @@ export function gridSpot(track, back, side) {
   };
 }
 
-// Two columns, a row every 44 px, the first just behind the line.
+// A staggered grid like a real one: left and right in turn, each car 26 px behind the one before, the first
+// just behind the line. Alone, the car starts in the middle.
 export const gridSlot = (track, slot, alone = false) =>
-  gridSpot(track, 34 + Math.floor(slot / 2) * 44, alone ? 0 : (slot % 2 ? 1 : -1) * track.half * .42);
+  gridSpot(track, 34 + slot * 26, alone ? 0 : (slot % 2 ? 1 : -1) * track.half * .42);
 
 export function makeCar(mapId, carIndex, slot = 0, alone = true) {
   const track = maps[mapIndex(mapId)];
