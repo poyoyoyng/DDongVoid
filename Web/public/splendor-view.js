@@ -25,7 +25,7 @@ export function cardArt(id, classes = '') {
 // The back of a level's deck: green, yellow and blue with one to three dots, as in the box.
 export const cardBack = (level, count = null, classes = '') =>
   `<span class="sp-back l${level} ${classes}" role="img" aria-label="${level}단계 카드 더미${count == null ? '' : ` · ${count}장 남음`}">
-    <span class="sp-dots">${'<i></i>'.repeat(level)}</span><em>스플렌더</em>${count == null ? '' : `<small>${count}장</small>`}</span>`;
+    <span class="sp-dots">${'<i></i>'.repeat(level)}</span><span class="sp-back-seal">${gemSvg('gold')}</span><em>스플렌더</em>${count == null ? '' : `<small>${count}장</small>`}</span>`;
 
 export function nobleArt(id, classes = '') {
   const need = nobles[id].map((count, gem) => count ? `<i class="sp-need-box c-${colors[gem]}">${count}</i>` : '').join('');

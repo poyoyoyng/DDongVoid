@@ -1173,7 +1173,7 @@ dialog.bm-sheet .app-muted { margin: 0; color: var(--app-muted); font-size: 12px
 
 .art-jeungyut{background:linear-gradient(135deg,#c4ed89,#83c3b0);display:grid;place-items:center}.yut-art{font-size:72px;color:#243b28;font-weight:900}.yut-art small{display:block;font-size:18px;text-align:center}.yut-open{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:24px auto}
 
-/* 스플렌더: 르네상스 보석상의 벨벳 테이블. 카드·귀족·칩 그림은 splendor-art.js의 SVG입니다. */
+/* 스플렌더: 생성한 르네상스 삽화와 벡터 보석을 올린 벨벳 테이블. */
 .splendor-panel { container-type: inline-size; }
 .art-splendor { background: radial-gradient(circle at 30% 20%, #7a2a49, #2a0f1d 75%); }
 .sp-art { display: flex; align-items: center; gap: 4px; }
@@ -1207,9 +1207,10 @@ dialog.bm-sheet .app-muted { margin: 0; color: var(--app-muted); font-size: 12px
 }
 
 .sp-card, .sp-back { position: relative; display: block; width: 100%; aspect-ratio: 63 / 88; container-type: inline-size; overflow: hidden; border-radius: 7% / 5%; }
-.sp-card { background: #efe6d2; color: #fff; box-shadow: 0 0 0 1px #00000055, 0 3px 6px #0008; }
+.sp-card { background: #efe6d2; color: #fff; box-shadow: 0 0 0 1px #cfb77c99, 0 3px 6px #0008; }
+.sp-card::after { content: ''; position: absolute; inset: 3%; border: 1px solid #ffe7ae66; border-radius: 4%; pointer-events: none; }
 .sp-scene { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.sp-band { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; height: 28%; padding: 0 7%; background: #ffffffc8; box-shadow: 0 1px 0 #0002; }
+.sp-band { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; height: 28%; padding: 0 7%; background: linear-gradient(110deg, #fff4d8ed, #f8efd9ca 65%, #e9ddc0e8); box-shadow: 0 1px 0 #b7945080, 0 2px 6px #21130d33; }
 .sp-points { color: #fff; font: 900 26cqi/1 Georgia, "Times New Roman", serif; -webkit-text-stroke: 1px #2b1d12; paint-order: stroke fill; text-shadow: 0 1px 1px #0006; }
 .sp-band .sp-gem { width: 25cqi; height: 25cqi; }
 .sp-cost { position: absolute; left: 6%; bottom: 5%; display: flex; flex-direction: column-reverse; gap: 3cqi; }
@@ -1226,18 +1227,21 @@ dialog.bm-sheet .app-muted { margin: 0; color: var(--app-muted); font-size: 12px
 @keyframes sp-deal { from { opacity: 0; transform: translateY(-14px) rotate(-4deg) scale(.9); } }
 
 .sp-back { display: grid; place-content: center; justify-items: center; color: #fff7e0; box-shadow: 0 0 0 1px #0007, 3px 3px 0 -1px #0006, 0 3px 6px #0008; }
-.sp-back::before { content: ''; position: absolute; inset: 6%; border: 1.5px solid #fff7; border-radius: 6% / 4%; }
-.sp-back.l1 { background: radial-gradient(circle at 50% 38%, #69b56c, #2b6634); }
-.sp-back.l2 { background: radial-gradient(circle at 50% 38%, #f2c94e, #a87510); }
-.sp-back.l3 { background: radial-gradient(circle at 50% 38%, #5a8edb, #1d4689); }
+.sp-back::before { content: ''; position: absolute; inset: 6%; border: 1px solid #ebd18cb3; border-radius: 6% / 4%; box-shadow: inset 0 0 0 3px #0003, 0 0 0 2px #ebd18c33; }
+.sp-back { background-image: repeating-linear-gradient(45deg, #ebd18c0d 0 1px, transparent 1px 8px), repeating-linear-gradient(-45deg, #ebd18c0d 0 1px, transparent 1px 8px), radial-gradient(ellipse at 45% 30%, var(--sp-back-light), var(--sp-back-dark)); }
+.sp-back.l1 { --sp-back-light: #346a49; --sp-back-dark: #0c3024; }
+.sp-back.l2 { --sp-back-light: #b78c39; --sp-back-dark: #6c4319; }
+.sp-back.l3 { --sp-back-light: #345b84; --sp-back-dark: #112a48; }
+.sp-back-seal { display: grid; place-items: center; width: 44cqi; aspect-ratio: 1; margin-bottom: 7cqi; border: 1px solid #f4d590b3; border-radius: 50%; box-shadow: 0 0 0 3cqi #ebd18c15, inset 0 0 12px #0004; }
+.sp-back-seal .sp-gem { width: 32cqi; height: 32cqi; }
 .sp-back.empty { opacity: .3; }
-.sp-dots { display: flex; gap: 5cqi; margin-bottom: 8cqi; }
-.sp-dots i { width: 11cqi; aspect-ratio: 1; border-radius: 50%; background: #fff8e6; box-shadow: 0 1px 1px #0007; }
+.sp-dots { display: flex; gap: 5cqi; margin-bottom: 7cqi; }
+.sp-dots i { width: 8cqi; aspect-ratio: 1; border-radius: 50%; background: #f2d692; box-shadow: 0 1px 1px #0007; }
 .sp-back em { font: italic 700 12.5cqi/1 Georgia, "Times New Roman", serif; letter-spacing: .02em; text-shadow: 0 1px 1px #0008; }
 .sp-back small { margin-top: 8cqi; font-size: 12cqi; font-weight: 800; }
 
 .sp-noble { position: relative; display: block; flex: none; width: clamp(62px, 11cqi, 86px); aspect-ratio: 1; container-type: inline-size; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 2px #d8b65a, 0 4px 8px #0009; }
-.sp-noble::before { content: ''; position: absolute; inset: 0 auto 0 0; z-index: 1; width: 30%; background: #ffffffb0; }
+.sp-noble::before { content: ''; position: absolute; inset: 0 auto 0 0; z-index: 1; width: 30%; background: linear-gradient(90deg, #f6e7cbd9, #f6e7cbb8); border-right: 1px solid #d8b65a88; }
 .sp-portrait { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .sp-noble .sp-points { position: absolute; top: 4%; left: 6%; z-index: 2; font-size: 24cqi; }
 .sp-need { position: absolute; left: 5%; bottom: 5%; z-index: 2; display: flex; flex-direction: column-reverse; gap: 3cqi; }
