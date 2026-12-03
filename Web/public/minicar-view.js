@@ -47,7 +47,7 @@ export function carPicker(index, pick) {
   </div>`;
 }
 
-const levelTone = { 쉬움: 'easy', 중간: 'medium', 어려움: 'hard' };
+const levelTone = { 쉬움: 'easy', 중간: 'medium', 어려움: 'hard', '매우 어려움': 'extreme' };
 
 export function trackCard(map, selected, action = '', disabled = false) {
   return `<button type="button" class="mc-track${selected ? ' selected' : ''}" ${action} aria-pressed="${selected}"${disabled ? ' disabled' : ''}>

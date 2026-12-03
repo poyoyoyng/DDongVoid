@@ -54,10 +54,10 @@ function scenery(track) {
     const x = bounds.minX + random() * (bounds.maxX - bounds.minX), y = bounds.minY + random() * (bounds.maxY - bounds.minY);
     const roll = random();
     const kind = theme.kinds.find(([, share]) => roll < share)[0];
-    const size = kind === 'building' ? 34 + random() * 34 : 12 + random() * 22;
+    const size = kind === 'building' || kind === 'tower' ? 34 + random() * 34 : 12 + random() * 22;
     let clear = Infinity;
     for (let index = 0; index < track.count; index += 3) clear = Math.min(clear, (track.xs[index] - x) ** 2 + (track.ys[index] - y) ** 2);
-    if (Math.sqrt(clear) < track.half + 28 + size * (kind === 'building' ? 1.45 : 1) || inWater(x, y, size)) continue;
+    if (Math.sqrt(clear) < track.half + 28 + size * (kind === 'building' || kind === 'tower' ? 1.45 : 1) || inWater(x, y, size)) continue;
     props.push({ x, y, size, kind, tint: random() });
   }
   const boats = water ? Array.from({ length: 7 }, () => ({
@@ -75,7 +75,9 @@ const themes = {
   park: { count: 140, kinds: [['tree', .55], ['flower', 1]] },
   forest: { count: 260, kinds: [['pine', .78], ['tree', .9], ['rock', 1]] },
   city: { count: 120, kinds: [['building', .62], ['palm', 1]] },
+  night: { count: 150, kinds: [['tower', .6], ['lamp', 1]] },
 };
+const towerColors = ['#2b3149', '#353c5a', '#3d3456', '#283a4a'];
 
 function paintProp(ctx, prop) {
   const { x, y, size } = prop;
@@ -111,6 +113,32 @@ function paintProp(ctx, prop) {
     for (let row = y - h / 2 + 12; row < y + h / 2 - 12; row += 16) {
       for (let column = x - w / 2 + 12; column < x + w / 2 - 12; column += 16) ctx.fillRect(column, row, 7, 7);
     }
+  } else if (prop.kind === 'tower') {
+    // A building at night: dark, with some windows lit.
+    const w = size * 2, h = size * 1.6;
+    ctx.fillStyle = '#0b0f1a66';
+    ctx.fillRect(x - w / 2 + 8, y - h / 2 + 10, w, h);
+    ctx.fillStyle = towerColors[Math.floor(prop.tint * towerColors.length)];
+    ctx.fillRect(x - w / 2, y - h / 2, w, h);
+    ctx.strokeStyle = '#4a5275';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x - w / 2 + 1.5, y - h / 2 + 1.5, w - 3, h - 3);
+    let lit = Math.floor(prop.tint * 97);
+    for (let row = y - h / 2 + 12; row < y + h / 2 - 12; row += 16) {
+      for (let column = x - w / 2 + 12; column < x + w / 2 - 12; column += 16) {
+        lit = (lit * 37 + 11) % 101;
+        ctx.fillStyle = lit % 3 ? '#ffd86bdd' : '#1c2133';
+        ctx.fillRect(column, row, 7, 7);
+      }
+    }
+  } else if (prop.kind === 'lamp') {
+    // A street lamp: a pool of warm light around a post.
+    ctx.fillStyle = '#ffd86b1f';
+    ctx.beginPath(); ctx.arc(x, y, size * 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd86b33';
+    ctx.beginPath(); ctx.arc(x, y, size * .8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
   } else if (prop.kind === 'palm') {
     ctx.fillStyle = '#1f2b5c22';
     ctx.beginPath(); ctx.arc(x + 5, y + 6, size * .8, 0, Math.PI * 2); ctx.fill();

@@ -67,8 +67,8 @@ test('삼각함수는 Math의 값과 같고 브라우저마다 다를 수 있는
   assert.doesNotMatch(source, /Math\.(sin|cos|tan|atan|atan2|exp|log|pow|hypot)\(/);
 });
 
-test('트랙 3개는 서로 겹치지 않고 가장 급한 커브도 도로 폭보다 넓게 돈다', () => {
-  assert.equal(maps.length, 3);
+test('트랙 4개는 서로 겹치지 않고 가장 급한 커브도 도로 폭보다 넓게 돈다', () => {
+  assert.equal(maps.length, 4);
   for (const track of maps) {
     for (let i = 0; i < track.count; i += 2) {
       for (let j = 0; j < track.count; j += 2) {
@@ -301,7 +301,7 @@ test('홈은 트랙·차 고르기 화면으로, 랭킹은 트랙별 랩타임 �
   assert.equal(playPath('omok'), 'lobby');
   assert.match(home(), /href="#play\/minicar"/);
   const hub = minicarHub({ map: 'spa', car: 2 });
-  assert.equal(hub.match(/data-mc-map/g).length, 3);
+  assert.equal(hub.match(/data-mc-map/g).length, 4);
   assert.match(hub, /data-mc-map="spa" aria-pressed="true"/);
   assert.match(hub, /href="#rankings\/minicar\/spa"/);
   assert.match(hub, /스파 프랑코샹/);
