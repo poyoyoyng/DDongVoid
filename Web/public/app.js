@@ -1,4 +1,4 @@
-import { cardRank, games } from './rules.js';
+import { cardRank, games, playPath } from './rules.js';
 import { connectSocket, createChat } from './chat.js';
 import { escape, heading, home, lobby, presenceText, rankings, roomList, roomPage, signInPrompt, yachtFace } from './views.js';
 import { guide } from './guide.js';
@@ -7,6 +7,9 @@ import { createMusic } from './music.js';
 import { playReaction, reactionMarkup } from './reaction.js';
 import { toggleGem } from './splendor.js';
 import { roundWarnings, roundsLeft } from './bluemarble.js';
+import { createRace, playMinicar } from './minicar.js';
+import { minicarHub, minicarRankings, soloMarkup as minicarSoloMarkup } from './minicar-view.js';
+import { cars as minicarCars, maps as minicarMaps } from './minicar-model.js';
 
 const app = document.querySelector('#app');
 const accountButton = document.querySelector('#account-button');
@@ -24,6 +27,7 @@ let live = null;
 let chat = null;
 let roomResize = null;
 let solo = null;
+let race = null;
 let ui = null;
 
 async function api(path, data) {
@@ -120,11 +124,11 @@ dialog.addEventListener('submit', async event => {
 accountButton.addEventListener('click', () => showAccount());
 
 function parsePage() {
-  const [section, key] = location.hash.slice(1).split('/');
+  const [section, key, sub] = location.hash.slice(1).split('/');
   if (section === 'room' && roomIdPattern.test(key)) return { section, key };
   if (section === 'lobby') return { section, key: Object.hasOwn(games, key) && games[key].max > 1 ? key : undefined };
   if (Object.hasOwn(games, key)) {
-    if (section === 'rankings' || section === 'guide' || section === 'play' && games[key].max === 1) return { section, key };
+    if (section === 'rankings' || section === 'guide' || section === 'play' && playPath(key) === 'play') return { section, key, sub };
   }
   if (section === 'guide') return { section, key: 'yacht' };
   return { section: 'home' };
@@ -152,6 +156,8 @@ async function navigate() {
   roomResize = null;
   solo?.stop();
   solo = null;
+  race?.stop();
+  race = null;
   room = null;
   ui = { connected: false, held: Array(5).fill(false), card: null, call: false, power: 0, peeked: readPeeked(), sabCard: null, sabRot: 0, sabZoom: 1, bmCell: null, bmShow: null, bmGhost: null, bmMoves: 0, bmWalk: 0 };
   page = parsePage();
@@ -169,7 +175,11 @@ async function navigate() {
   if (section === 'play') return showSoloStart(key);
   paint('<p class="loading" role="status">불러오는 중…</p>');
   try {
-    if (section === 'rankings') {
+    if (section === 'rankings' && key === 'minicar') {
+      const map = minicarMaps.some(entry => entry.id === page.sub) ? page.sub : minicarMaps[0].id;
+      const data = await api('/rankings?game=minicar-' + map);
+      if (token === generation) paint(minicarRankings(map, data.rows, user.id));
+    } else if (section === 'rankings') {
       const data = await api('/rankings?game=' + key);
       if (token === generation) paint(rankings(key, data.rows, user.id));
     }
@@ -253,7 +263,25 @@ const soloIntro = {
   },
 };
 
+// The track and car last picked for 미니카 레이싱 stay picked in this browser.
+const minicarStore = 'minicar-pick';
+
+function minicarPick() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(minicarStore));
+    if (minicarMaps.some(map => map.id === saved?.map) && minicarCars[saved?.car]) return saved;
+  } catch { /* Fall back to the first track and car. */ }
+  return { map: minicarMaps[0].id, car: 0 };
+}
+
+function setMinicarPick(change) {
+  const next = { ...minicarPick(), ...change };
+  try { localStorage.setItem(minicarStore, JSON.stringify(next)); } catch { /* Kept until the page is left. */ }
+  paint(minicarHub(next));
+}
+
 function showSoloStart(game) {
+  if (game === 'minicar') return paint(minicarHub(minicarPick()));
   const intro = soloIntro[game];
   paint(heading(games[game].title, games[game].description) + `
     <section class="panel solo-start"><div class="game-art art-${game}" aria-hidden="true"><span>${intro.art}</span></div>
@@ -266,6 +294,7 @@ async function beginSolo() {
   const token = generation;
   const game = page.key;
   try {
+    if (game === 'minicar') return await beginMinicar(token);
     const run = await api('/solo/start', { game });
     if (token !== generation) return;
     solo?.stop();
@@ -285,6 +314,45 @@ async function beginSolo() {
     const button = app.querySelector('[data-start-solo], [data-restart]');
     if (button) button.disabled = false;
   }
+}
+
+// A time attack on the picked track: its board is that track's.
+async function beginMinicar(token) {
+  const { map, car } = minicarPick();
+  const game = 'minicar-' + map;
+  const run = await api('/solo/start', { game });
+  if (token !== generation) return;
+  solo?.stop();
+  paint(heading(games.minicar.title, '', '#play/minicar', '트랙·차 고르기') + minicarSoloMarkup(map, car));
+  solo = playMinicar(app.querySelector('.mc-solo'), {
+    run, map, car, userId: user.id,
+    save: data => api('/solo/finish', data),
+    rankings: () => api('/rankings?game=' + game),
+    restart: beginSolo,
+    choose: () => {
+      if (location.hash === '#play/minicar') void navigate();
+      else location.hash = '#play/minicar';
+    },
+  });
+}
+
+// A race keeps its canvas across room redraws: it is created once per race and moved into each new page.
+function syncRace(content) {
+  if (room.game !== 'minicar' || room.status !== 'playing') {
+    race?.stop();
+    race = null;
+    return;
+  }
+  if (!race || race.match !== room.match) {
+    race?.stop();
+    race = createRace({
+      userId: user.id,
+      send: data => live?.send(data),
+      finish: data => sendAction({ action: 'finish', ...data }),
+    });
+  }
+  race.update(room);
+  race.mount(content.querySelector('[data-race-host]'));
 }
 
 // The 섯다 cards I have opened stay open for this tab, even after a reload.
@@ -334,6 +402,7 @@ function renderRoom() {
   const logAt = log && log.scrollHeight - log.scrollTop - log.clientHeight >= 4 ? log.scrollTop : null;
   const sheetAt = content.querySelector('dialog[data-modal]')?.scrollTop;
   content.innerHTML = roomPage(room, user.id, ui);
+  syncRace(content);
   // A window that must be answered (부루마불: lots to sell when short of cash) opens over everything and cannot be
   // closed with Esc; it keeps its scroll across redraws.
   const sheet = content.querySelector('dialog[data-modal]');
@@ -435,7 +504,8 @@ function acceptRoom(next) {
   if (walking) void walking();
   // Results reach the ranking board a moment after a game ends, so the board is read again a little later.
   const members = [...next.players, ...next.spectators].filter(person => !person.vacant);
-  if (!previous || previous.status !== next.status || members.some(person => !ui.ranks?.has(person.id))) {
+  // A race has no win ranking to show beside names; its boards are lap times.
+  if (next.game !== 'minicar' && (!previous || previous.status !== next.status || members.some(person => !ui.ranks?.has(person.id)))) {
     void loadRanks(next.status === 'finished' && previous ? 1500 : 0);
   }
   if (rolled) animateYachtRoll();
@@ -627,6 +697,7 @@ function connectRoom(id, token) {
   const socket = connectSocket(path, {
     status,
     receive(packet) {
+      if (packet.car) return race?.receive(packet.car);
       chat.receive(packet);
       const layout = app.querySelector('.room-layout');
       if (packet.chatMessage && packet.chatMessage.playerId !== user.id && narrowRoom() && !layout?.classList.contains('chat-open')) {
@@ -639,6 +710,7 @@ function connectRoom(id, token) {
   });
   return {
     refresh,
+    send: socket.send,
     stop() {
       stopped = true;
       clearInterval(clock);
@@ -883,6 +955,8 @@ app.addEventListener('click', async event => {
     }
     return;
   }
+  if (button.dataset.mcMap) return setMinicarPick({ map: button.dataset.mcMap });
+  if (button.dataset.mcCar) return setMinicarPick({ car: Number(button.dataset.mcCar) });
   if (button.hasAttribute('data-start-solo')) {
     button.disabled = true;
     return beginSolo();

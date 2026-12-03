@@ -8,12 +8,15 @@ import { davinciAction, davinciView, expireDavinci, startDavinci } from './davin
 import { bluemarbleAction, bluemarbleView, expireBluemarble, startBluemarble } from './bluemarble.js';
 import { expireJeungYut, jeungYutAction, jeungYutView, startJeungYut } from './jeungyut.js';
 import { expireSplendor, splendorAction, splendorView, startSplendor } from './splendor.js';
+import { expireMinicar, isMinicarSetup, minicarAction, minicarSetup, minicarView, settleMinicar, startMinicar } from './minicar.js';
 
-const roomGames = new Set(['slap', 'ciao', 'onecard', 'yacht', 'omok', 'seotda', 'saboteur', 'davinci', 'bluemarble', 'jeungyut', 'splendor']);
+const roomGames = new Set(['slap', 'ciao', 'onecard', 'yacht', 'omok', 'seotda', 'saboteur', 'davinci', 'bluemarble', 'jeungyut', 'splendor', 'minicar']);
 export const isRoomGame = game => roomGames.has(game);
 const current = room => room.players[room.index];
 const integerIn = (value, first, last) => Number.isInteger(value) && value >= first && value <= last;
 const stale = '방 상태가 바뀌었습니다. 최신 화면에서 다시 선택해 주세요.';
+// A race and a 섯다 hand never stop for an empty seat: whoever leaves is out of it.
+const keepsGoing = room => room.game === 'seotda' || room.game === 'minicar';
 
 function newPlayer(account) {
   return { id: account.id, name: account.name, ready: false };
@@ -38,14 +41,15 @@ export function applyAction(room, account, input, now, roll = randomInt, wallets
   const player = room.players.find(candidate => candidate.id === id);
   const action = input.action;
   if (isMemberAction(action)) {
-    const seotda = room.game === 'seotda' && room.status === 'playing';
-    if (seotda && action === 'spectate' && player) leaveSeotda(room, player, now, roll);
+    const playing = room.status === 'playing';
+    if (playing && room.game === 'seotda' && action === 'spectate' && player) leaveSeotda(room, player, now, roll);
     if (!applyMemberAction(room, account, input, player, now)) return false;
-    // A 섯다 hand never waits for an empty seat: whoever leaves has folded, so the turn clock keeps running.
-    if (seotda && room.deadlineRemaining != null) {
+    // A 섯다 hand or a race never waits for an empty seat, so its clock keeps running.
+    if (playing && keepsGoing(room) && room.deadlineRemaining != null) {
       room.deadline = now + room.deadlineRemaining;
       delete room.deadlineRemaining;
     }
+    if (playing && room.game === 'minicar') settleMinicar(room);
   } else {
     requireThat(player, '이 방의 참가자가 아닙니다.', 403);
     if (action === 'ready') {
@@ -57,9 +61,11 @@ export function applyAction(room, account, input, now, roll = randomInt, wallets
       if (player.ready === input.ready) return false;
       player.ready = input.ready;
       if (room.players.length >= (games[room.game].min ?? 2) && room.players.every(candidate => candidate.ready)) start(room, roll, now, wallets);
+    } else if (room.game === 'minicar' && isMinicarSetup(action)) {
+      if (!minicarSetup(room, player, input)) return false;
     } else {
       requireThat(room.status === 'playing', '게임이 진행 중이 아닙니다.', 409);
-      requireThat(room.game === 'seotda' || !room.players.some(player => player.vacant), '빈 자리에 참가자가 들어오면 경기를 이어갑니다.', 409);
+      requireThat(keepsGoing(room) || !room.players.some(player => player.vacant), '빈 자리에 참가자가 들어오면 경기를 이어갑니다.', 409);
       requireThat(input.match === room.match, stale, 409);
       requireThat(!room.seatEpoch || input.seatEpoch === room.seatEpoch, stale, 409);
       if (room.game === 'slap') slapAction(room, player, input);
@@ -73,6 +79,7 @@ export function applyAction(room, account, input, now, roll = randomInt, wallets
       if (room.game === 'bluemarble') bluemarbleAction(room, player, input, now, roll);
       if (room.game === 'jeungyut') jeungYutAction(room, player, input, roll, now);
       if (room.game === 'splendor') splendorAction(room, player, input, now);
+      if (room.game === 'minicar') minicarAction(room, player, input, now);
     }
   }
   room.revision++;
@@ -130,6 +137,9 @@ function start(room, roll, now, wallets) {
       break;
     case 'splendor':
       startSplendor(room, roll, now);
+      break;
+    case 'minicar':
+      startMinicar(room, now);
       break;
   }
 }
@@ -283,6 +293,7 @@ export function expireRoom(room, now, roll = randomInt) {
   else if (room.game === 'bluemarble') expireBluemarble(room, now, roll);
   else if (room.game === 'jeungyut') expireJeungYut(room, now, roll);
   else if (room.game === 'splendor') expireSplendor(room, now);
+  else if (room.game === 'minicar') expireMinicar(room);
   else return false;
   room.revision++;
   return true;
@@ -454,7 +465,7 @@ export function roomView(room, id) {
   const view = structuredClone(room);
   view.spectators ??= [];
   view.hostId ??= room.players[0]?.id;
-  view.paused = room.game !== 'seotda' && room.players.some(player => player.vacant);
+  view.paused = !keepsGoing(room) && room.players.some(player => player.vacant);
   delete view.deadlineRemaining;
   for (const player of view.players) delete player.previousPlayerId;
   if (view.game === 'slap') {
@@ -483,5 +494,6 @@ export function roomView(room, id) {
   if (view.game === 'bluemarble') bluemarbleView(view);
   if (view.game === 'jeungyut') jeungYutView(view);
   if (view.game === 'splendor') splendorView(view, id);
+  if (view.game === 'minicar') minicarView(view);
   return view;
 }

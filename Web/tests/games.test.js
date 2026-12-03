@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyAction, createRoom, expireRoom, roomView } from '../src/games.js';
-import { games, legalCard, yachtBonusStatus, yachtScore, yachtTotal } from '../public/rules.js';
+import { games, legalCard, playPath, yachtBonusStatus, yachtScore, yachtTotal } from '../public/rules.js';
 import { applySoloInput, makeSolo, replayScore, stepSolo } from '../public/solo-model.js';
 import { roomPage } from '../public/views.js';
 
@@ -282,6 +282,6 @@ test('모든 게임에 게임설명이 있다', async () => {
   for (const game of Object.keys(games)) {
     const page = guide(game);
     assert.ok(!page.includes('설명을 준비하고 있어요'), game + ' 설명 누락');
-    assert.ok(page.includes(`href="#${games[game].max === 1 ? 'play' : 'lobby'}/${game}"`), game + ' 바로가기 오류');
+    assert.ok(page.includes(`href="#${playPath(game)}/${game}"`), game + ' 바로가기 오류');
   }
 });

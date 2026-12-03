@@ -1,4 +1,4 @@
-import { canTakeSeat, cardName, isAdmin, cardRank, cardSuit, games, legalCard, powerCosts, powerNames, sum, suits, suitNames, yachtBonusStatus, yachtCategories, yachtScore, yachtTotal, zones } from './rules.js';
+import { canTakeSeat, cardName, isAdmin, playPath, cardRank, cardSuit, games, legalCard, powerCosts, powerNames, sum, suits, suitNames, yachtBonusStatus, yachtCategories, yachtScore, yachtTotal, zones } from './rules.js';
 import { BLACK, forbiddenReason, pointName, size as omokSize, winningLine } from './omok.js';
 import { bankruptLine, baseBet, betOptions, cardKind, cardMonth, cardName as hwatuName, handLadder, handOf, isGwang, refillMoney, specialHands, startMoney, won } from './seotda.js';
 import { saboteurStage, saboteurTitle, saboteurView } from './saboteur-view.js';
@@ -8,6 +8,8 @@ import { davinciBoard, davinciStage, tileArt } from './davinci-view.js';
 import { bluemarbleStage, bluemarbleView } from './bluemarble-view.js';
 import { maxRounds as bluemarbleRounds, salary as bluemarbleSalary, startMoney as bluemarbleMoney, won as bluemarbleWon } from './bluemarble.js';
 import { cardArt as splendorCard, chip as splendorChip, splendorStage, splendorView } from './splendor-view.js';
+import { carArt, minicarRoom } from './minicar-view.js';
+import { raceLaps } from './minicar-model.js';
 
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -28,13 +30,14 @@ const artwork = {
   davinci: `<span class="art-code">${tileArt('black', 6)}${tileArt('white', 15)}${tileArt('black', null)}${tileArt('white', 25)}</span>`,
   bluemarble: '<span class="bm-art-globe"></span><span class="bm-art-deed first"><i></i>서울</span><span class="bm-art-deed second"><i></i>파리</span><span class="bm-art-die first">⚃</span><span class="bm-art-die second">⚃</span>',
   jeungyut: '<span class="yut-art">윷 <small>＋ 증강</small></span>',
+  minicar: () => `<span class="mc-art-road"></span><span class="mc-art-car first">${carArt(1, 54)}</span><span class="mc-art-car second">${carArt(0, 54)}</span><span class="mc-art-flag">🏁</span>`,
   splendor: `<span class="sp-art">${splendorCard(84)}${splendorCard(70)}<span class="sp-art-chips">${[2, 0, 3, 5].map(color => splendorChip(color)).join('')}</span></span>`,
 };
 
 export function home() {
   const entries = Object.entries(games).map(([id, game]) => `
-    <a class="game-tile" href="#${game.max === 1 ? 'play' : 'lobby'}/${id}">
-      <div class="game-art art-${id}" aria-hidden="true">${artwork[id]}</div>
+    <a class="game-tile" href="#${playPath(id)}/${id}">
+      <div class="game-art art-${id}" aria-hidden="true">${typeof artwork[id] === 'function' ? artwork[id]() : artwork[id]}</div>
       <div class="game-info">
         <span class="game-mode">${game.mode}</span>
         <h3>${game.title}</h3>
@@ -127,7 +130,7 @@ export function roomList(rooms, account) {
   }).join('')}</ul>`;
 }
 
-const rankingTabs = game => `<div class="tabs" aria-label="랭킹 게임">${Object.entries(games).map(([id, item]) =>
+export const rankingTabs = game => `<div class="tabs" aria-label="랭킹 게임">${Object.entries(games).map(([id, item]) =>
   `<a class="${id === game ? 'selected' : ''}" href="#rankings/${id}" ${id === game ? 'aria-current="page"' : ''}>${item.title}</a>`).join('')}</div>`;
 
 export function rankings(game, rows, userId) {
@@ -216,6 +219,7 @@ const waitingNotes = {
   seotda: `2~4명이 참가하고 모두 준비하면 시작합니다.<br>판마다 기본 판돈 ${won(baseBet)}을 내고, 패를 한 장씩 두 번 받으며 베팅해요.`,
   saboteur: '3~10명이 참가하고 모두 준비하면 시작합니다.<br>광부 팀 vs 방해꾼 팀! 역할은 비밀이에요. 금을 찾으면 광부 팀 모두, 카드가 다 떨어지면 방해꾼 팀 모두 이겨요.',
   davinci: '2~4명이 참가하고 모두 준비하면 시작합니다.<br>2~3명은 4장, 4명은 3장씩 받아요. 상대의 숨겨진 숫자를 맞혀 모두 공개시키고 마지막까지 살아남으세요.',
+  minicar: `2~6명이 참가하고 모두 준비하면 ${raceLaps}바퀴 레이스가 시작됩니다.<br>방장이 트랙을, 각자 자기 차를 고르세요. 1등이 들어오면 30초 안에 결승선을 넘어야 해요.`,
   splendor: '2~4명이 참가하고 모두 준비하면 무작위로 정한 선 플레이어부터 시작합니다.<br>보석을 모아 개발 카드를 사고, 카드 보너스로 귀족을 맞이하세요. 누군가 15점을 넘기면 그 라운드가 끝날 때 가장 점수가 높은 사람이 이겨요.',
   bluemarble: `2~4명이 참가하고 모두 준비하면 P1부터 시작합니다.<br>${bluemarbleWon(bluemarbleMoney(4))}(2명이면 ${bluemarbleWon(bluemarbleMoney(2))})으로 출발해 출발을 지날 때마다 월급 ${bluemarbleWon(bluemarbleSalary)}! 혼자 남거나 ${bluemarbleRounds}라운드 뒤 총자산이 가장 많으면 이겨요.`,
 };
@@ -228,12 +232,17 @@ function stage(room) {
   if (room.game === 'davinci') return davinciStage(room);
   if (room.game === 'bluemarble') return bluemarbleStage(room);
   if (room.game === 'splendor') return splendorStage(room);
+  if (room.game === 'minicar') return raceLaps + '바퀴 레이스';
   return room.game === 'slap' ? 'ROUND ' + room.turn : room.game === 'yacht' ? `ROUND ${room.turn} / 12` : 'TURN ' + room.turn;
 }
 
 function roomTitle(room, me) {
   const winners = room.winners;
   if (room.status === 'waiting') return room.game === 'slap' && room.players.length < 2 ? '상대를 기다리는 중' : '준비되면 시작!';
+  if (room.game === 'minicar' && room.status !== 'waiting') {
+    if (room.status === 'finished') return me?.place ? me.place + '위로 완주!' : '레이스가 끝났어요';
+    return me?.finish != null ? me.place + '위로 완주! 다른 차를 기다리는 중' : '레이스 중!';
+  }
   if (room.status === 'finished') {
     if (room.game === 'saboteur') return saboteurTitle(room, me);
     if (!winners.length) return '대전을 종료했어요';
@@ -272,6 +281,7 @@ export function roomPage(state, user, ui) {
     davinci: (room, me, ui) => room.status === 'waiting' ? waitingSeats(room, me) : davinciBoard(room, me, ui),
     bluemarble: (room, me, ui) => room.status === 'waiting' ? waitingSeats(room, me) : bluemarbleView(room, me, ui),
     splendor: (room, me, ui) => room.status === 'waiting' ? waitingSeats(room, me) : splendorView(room, me, ui),
+    minicar: minicarRoom,
     jeungyut: (room, me) => `${room.status === 'waiting' ? waitingSeats(room, me) : ''}<p class="yut-open"><a class="button button-primary" href="/jeung-yut/index.html?room=${encodeURIComponent(room.id)}">증윷 게임판 열기 ↗</a><a class="button button-outline" href="/jeung-yut/index.html">AI · 같은 기기 연습</a></p>` }[room.game];
   const winnerNames = room.winners.map(id => nameOf(room, id)).join(' · ');
   const main = [

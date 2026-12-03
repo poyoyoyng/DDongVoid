@@ -4,6 +4,7 @@ import { errorResponse, json, readBody, requireThat } from './http.js';
 import { music } from './music.js';
 import { startRating } from './ratings.js';
 import { isSoloGame, startSolo } from './scores.js';
+import { fastestFirst } from './solo-bests.js';
 import { startMoney } from '../public/seotda.js';
 export { GameRoom } from './room.js';
 export { ScoreVerifier } from './scores.js';
@@ -28,10 +29,10 @@ async function rankings(db, game) {
     )
     SELECT id, name, money, bankruptcies, wins, draws, losses, RANK() OVER (ORDER BY money DESC) AS rank
     FROM board ORDER BY rank, name LIMIT 1000
-  ` : game === 'reaction' ? `
-    SELECT accounts.id AS id, name, score, RANK() OVER (ORDER BY score ASC) AS rank
+  ` : isSoloGame(game) && fastestFirst(game) ? `
+    SELECT accounts.id AS id, name, score, detail, RANK() OVER (ORDER BY score ASC) AS rank
     FROM solo_bests JOIN accounts ON accounts.id = solo_bests.account_id
-    WHERE game = ? ORDER BY rank, name
+    WHERE game = ? ORDER BY rank, name LIMIT 1000
   ` : isSoloGame(game) ? `
     WITH board AS (
       SELECT name, COALESCE(score, 0) AS score

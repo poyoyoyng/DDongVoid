@@ -3,6 +3,7 @@ export const games = {
   rhythm: { title: '키보드 리듬', description: '내려오는 블록이 판정선에 닿을 때 S D K L 키를 누르세요.', mode: '싱글', max: 1 },
   sides: { title: '니편내편', description: '줄 선 캐릭터를 같은 편이 있는 쪽으로 재빨리 보내세요.', mode: '싱글', max: 1 },
   reaction: { title: '반응속도 테스트', description: '빨강에서 초록으로 바뀌면 터치! 나의 반응속도는 몇 ms일까요?', mode: '싱글', max: 1 },
+  minicar: { title: '미니카 레이싱', description: '방향키로 미니카를 몰아 트랙별 랩타임 랭킹에 도전하고 친구와 레이스하세요.', mode: '싱글 · 2~6인 레이스', max: 6, solo: true },
   slap: { title: '맞짱', description: '공격, 방어, 기 모으기로 상대의 체력을 깎으세요.', mode: '2인 대전', max: 2 },
   ciao: { title: '차오차오', description: '주사위 눈을 속이고 상대의 선언을 의심하세요.', mode: '2~4인 대전', max: 4 },
   onecard: { title: '원카드', description: '특수 카드를 활용해 손패를 먼저 모두 내세요.', mode: '2~4인 대전', max: 4 },
@@ -16,12 +17,15 @@ export const games = {
   jeungyut: { title: '증윷', description: '세 번의 증강 선택과 알까기! 나만의 전략으로 말 4개를 완주하세요.', mode: '2~4인 개인전', min: 2, max: 4 },
 };
 
+// Single-player games, and games that also have a single-player mode (solo), open on their own page.
+export const playPath = id => games[id].max === 1 || games[id].solo ? 'play' : 'lobby';
+
 // The account with this nickname can delete any room from the lobby.
 export const isAdmin = account => account?.name === '포요용';
 
-// A 섯다 seat left mid-hand has folded, so nobody can take it over until the hand ends.
+// A 섯다 seat left mid-hand has folded and a car left mid-race is out, so nobody can take them over until the end.
 export const canTakeSeat = room => room.status === 'playing'
-  ? room.game !== 'seotda' && room.players.some(player => player.vacant)
+  ? room.game !== 'seotda' && room.game !== 'minicar' && room.players.some(player => player.vacant)
   : room.status !== 'deleted' && room.players.length < games[room.game].max;
 
 export const suits = ['♠', '♥', '♦', '♣'];

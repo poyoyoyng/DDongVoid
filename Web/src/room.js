@@ -6,10 +6,13 @@ import { extendsStreak, ratingChanges, startRating, streakBonus } from './rating
 import { isRoomMember } from './room-members.js';
 import { refillMoney, startMoney } from '../public/seotda.js';
 import { walletStatements } from './wallets.js';
+import { carPacket } from './minicar.js';
 
 const retryDelay = 5000;
 // In a team game every member of the winning team wins.
 const teamGames = new Set(['saboteur']);
+// A race is ranked by lap times on each track, not by wins.
+const unratedGames = new Set(['seotda', 'minicar']);
 
 function projection(room) {
   return JSON.stringify({
@@ -39,7 +42,7 @@ export class GameRoom extends DurableObject {
     // A 섯다 hand records the money each bettor won or lost, even when it ended because someone left.
     if (room.settlement && room.settlement.match !== previous?.settlement?.match) {
       pending.results.push({ id: room.id, game: room.game, ...room.settlement });
-    } else if (room.game !== 'seotda' && room.status === 'finished' && previous?.status === 'playing' && room.winners.length && !room.substituted) {
+    } else if (!unratedGames.has(room.game) && room.status === 'finished' && previous?.status === 'playing' && room.winners.length && !room.substituted) {
       pending.results.push({
         id: room.id, game: room.game, match: room.match,
         outcomes: room.players.map(({ id }) => ({
@@ -262,7 +265,22 @@ export class GameRoom extends DurableObject {
     }
   }
 
-  webSocketMessage(socket) { socket.close(1008, 'Read-only connection'); }
+  // Racing cars report where they are many times a second; the room only passes that on and never stores it.
+  webSocketMessage(socket, message) {
+    const room = this.room;
+    if (room?.game !== 'minicar') return socket.close(1008, 'Read-only connection');
+    const id = socket.deserializeAttachment();
+    if (room.status !== 'playing' || typeof message !== 'string' || message.length > 400 ||
+        !room.players.some(player => !player.vacant && player.id === id)) return;
+    let car;
+    try { car = carPacket(id, JSON.parse(message)); } catch { return; }
+    if (!car) return;
+    const packet = JSON.stringify({ car });
+    for (const other of this.ctx.getWebSockets()) {
+      if (other === socket || other.readyState !== WebSocket.OPEN) continue;
+      try { other.send(packet); } catch { /* That browser catches up with the next position. */ }
+    }
+  }
 
   webSocketClose(socket, code, reason) {
     closeLiveSocket(socket, code, reason);

@@ -197,6 +197,10 @@ export function connectSocket(path, { status, receive }) {
 
   open();
   return {
+    // Only a race sends anything; a message while reconnecting is simply dropped.
+    send(data) {
+      if (!stopped && socket.readyState === WebSocket.OPEN) socket.send(data);
+    },
     stop() {
       stopped = true;
       clearTimeout(retry);
