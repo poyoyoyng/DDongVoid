@@ -7,7 +7,10 @@ export const fundFee = 150_000;
 export const spaceFee = 200_000;
 export const islandTurns = 3;
 // The game ends when one player is left, or after maxRounds rounds with the most assets winning.
-export const maxRounds = 30;
+export const maxRounds = 40;
+// A round that starts with this many rounds left, this one included, is called out to everyone in big letters.
+export const roundWarnings = [10, 5, 4, 3, 2, 1];
+export const roundsLeft = round => maxRounds - round + 1;
 // Each player starts with 293만원 (50만 ×3, 10만 ×10, 5만·2만·1만·5천·1천 ×5); two players get double.
 export const startMoney = count => count === 2 ? 5_860_000 : 2_930_000;
 

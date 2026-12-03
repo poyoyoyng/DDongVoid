@@ -1,6 +1,6 @@
 import {
   COLUMBIA, ISLAND, SPACE, START, buildable, emptyEstate, estateValue, fundFee, islandTurns, keys, maxRounds,
-  ownable, partNames, saleValue, salary, spaceFee, spaces, startMoney, toll, turnTime, won,
+  ownable, partNames, roundWarnings, roundsLeft, saleValue, salary, spaceFee, spaces, startMoney, toll, turnTime, won,
 } from '../public/bluemarble.js';
 import { requireThat } from './http.js';
 
@@ -360,6 +360,7 @@ function nextPlayer(room) {
     return finish(room, winners, `${maxRounds}라운드 끝 · 총자산 ${won(best)} · ` +
       (winners.length > 1 ? '공동 1위!' : `${winners[0].name}님 승리!`));
   }
+  if (next <= room.index && roundWarnings.includes(roundsLeft(room.round))) note(room, `⏳ ${roundsLeft(room.round)}턴 남았습니다!`);
   Object.assign(room, { index: next, doubles: 0, again: false, stop: false, pending: null, deadline: room.now + turnTime });
   room.phase = room.players[next].space ? 'space' : 'roll';
 }

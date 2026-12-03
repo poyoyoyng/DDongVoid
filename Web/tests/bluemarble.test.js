@@ -325,6 +325,25 @@ test('파산 선언하면 땅을 은행에 돌려주고 남은 사람끼리 계�
   assert.deepEqual(room.winners, ['2']);
 });
 
+test('끝나기 10 · 5 · 4 · 3 · 2 · 1턴 전 라운드가 시작되면 남은 턴을 알린다', () => {
+  assert.equal(maxRounds, 40);
+  const { room, play, roll } = table(2);
+  const called = [];
+  for (let round = 1; round < maxRounds; round++) {
+    room.players.forEach(player => { player.pos = 20; });
+    roll(0, 1, 2);
+    play(0, { action: 'skip' });
+    roll(1, 1, 2);
+    play(1, { action: 'skip' });
+    const line = room.log.find(text => text.startsWith('⏳'));
+    if (line) called.push(line);
+    room.log = [];
+  }
+  assert.deepEqual(called, [10, 5, 4, 3, 2, 1].map(left => `⏳ ${left}턴 남았습니다!`));
+  assert.equal(room.round, maxRounds);
+  assert.match(roomPage(roomView(room, '0'), '0', { connected: true }), /⏳ 1턴 남았습니다/);
+});
+
 test(`${maxRounds}라운드가 끝나면 총자산이 가장 많은 사람이 이긴다`, () => {
   const { room, play, roll } = table(2);
   room.round = maxRounds;

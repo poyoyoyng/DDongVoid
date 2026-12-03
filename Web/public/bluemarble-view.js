@@ -1,7 +1,7 @@
 import { escape, rankTag, yachtFace } from './views.js';
 import {
   SPACE, buildable, cellPlace, estateValue, fundFee, islandTurns, keys, maxRounds, partLimit, partNames, parts, pieces,
-  saleValue, salary, shortName, spaceFee, spaces, toll, won,
+  roundWarnings, roundsLeft, saleValue, salary, shortName, spaceFee, spaces, toll, won,
 } from './bluemarble.js';
 
 const act = (label, data, classes = '', disabled = false) =>
@@ -83,6 +83,7 @@ function center(room, me, ui) {
     ${dice(room)}
     ${actual ? `<p class="bm-turn"><i class="bm-pawn seat-${room.index}"></i>${actual.id === me?.id ? '내 차례' : escape(actual.name) + '님의 차례'}
       · <strong data-deadline="${room.deadline}"></strong></p>` : ''}
+    ${playing && roundsLeft(room.round) <= roundWarnings[0] ? `<p class="bm-left${roundsLeft(room.round) <= 3 ? ' urgent' : ''}">⏳ ${roundsLeft(room.round)}턴 남았습니다</p>` : ''}
     ${news(room, ui)}
     ${ui.bmShow && !ui.bmMoves ? '' : keyCard(room)}
     <p class="bm-fund">사회복지기금 <b>${won(room.fund ?? 0)}</b></p>

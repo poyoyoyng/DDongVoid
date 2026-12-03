@@ -6,6 +6,7 @@ import { playSolo, soloMarkup } from './solo.js';
 import { createMusic } from './music.js';
 import { playReaction, reactionMarkup } from './reaction.js';
 import { toggleGem } from './splendor.js';
+import { roundWarnings, roundsLeft } from './bluemarble.js';
 
 const app = document.querySelector('#app');
 const accountButton = document.querySelector('#account-button');
@@ -401,6 +402,9 @@ function acceptRoom(next) {
   const sameSplendor = next.game === 'splendor' && room && room.match === next.match;
   const visited = sameSplendor && next.visits > (room.visits ?? 0);
   const lastRound = sameSplendor && next.final && !room.final && next.status === 'playing';
+  // 부루마불: the start of a round near the end tells everyone how many rounds are left.
+  const left = next.game === 'bluemarble' && room && room.match === next.match && next.status === 'playing' &&
+    next.round > room.round && roundWarnings.includes(roundsLeft(next.round)) ? roundsLeft(next.round) : 0;
   if (!room || room.match !== next.match || room.seatEpoch !== next.seatEpoch ||
       room.index !== next.index || room.rollsUsed !== next.rollsUsed) {
     ui.held = next.held ? [...next.held] : Array(5).fill(false);
@@ -446,6 +450,7 @@ function acceptRoom(next) {
   // Every 다빈치 코드 guess flashes its result for the whole room.
   if (guessed) celebrate(next.lastHit ? '정답!' : '실패!', next.lastHit, next.lastHit ? '' : 'miss');
   // 스플렌더: a noble's visit and the start of the last round show to the whole room.
+  if (left) celebrate(`${left}턴 남았습니다!`, false, left <= 3 ? 'miss notice' : 'notice');
   if (visited || lastRound) celebrate([visited && `${next.players[next.lastNoble.seat].name} · 귀족 방문!`, lastRound && '마지막 라운드!'].filter(Boolean).join(' · '), visited);
 }
 
