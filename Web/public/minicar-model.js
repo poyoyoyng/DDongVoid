@@ -85,11 +85,12 @@ export const cars = [
 
 const coast = 140, brakeForce = 950, reverseAccel = 380, reverseTop = 160, bounce = .25;
 
+// Every track is turned (by `turn` degrees clockwise) so the race sets off to the right of the screen.
 // Closed centre lines through control points; the road is `half` px to each side of it, with walls at the edge.
 // Obstacles are round tyre stacks on the road.
 const mapList = [
   {
-    id: 'monza', name: '몬차', level: '쉬움', theme: 'park', half: 76, ground: '#86d06f', road: '#5b6378',
+    id: 'monza', name: '몬차', level: '쉬움', theme: 'park', turn: 180, half: 76, ground: '#86d06f', road: '#5b6378',
     motif: '이탈리아 몬차 서킷을 따라 만든 고속 코스. 긴 직선과 넓은 커브, 부드러운 시케인 세 곳.',
     points: [[1700, 1500], [1150, 1500], [900, 1495], [740, 1445], [580, 1475], [420, 1455], [260, 1280], [230, 1000], [300, 760],
       [430, 600], [540, 540], [640, 470], [800, 380], [1000, 340], [1180, 400], [1300, 540], [1470, 715], [1640, 805], [1790, 775],
@@ -97,7 +98,7 @@ const mapList = [
     obstacles: [],
   },
   {
-    id: 'spa', name: '스파', level: '중간', theme: 'forest', half: 68, ground: '#5fae5a', road: '#585e72',
+    id: 'spa', name: '스파', level: '중간', theme: 'forest', turn: 90, half: 68, ground: '#5fae5a', road: '#585e72',
     motif: '벨기에 스파 프랑코샹을 따라 만든 숲속 코스. 라 수르스 헤어핀, 오 루즈, 긴 케멜 직선, 버스 스톱 시케인.',
     points: [[300, 1060], [300, 820], [320, 620], [420, 520], [540, 560], [575, 690], [670, 850], [800, 800], [910, 690],
       [1200, 560], [1600, 440], [1900, 360], [2090, 360], [2200, 470], [2340, 480], [2450, 560], [2500, 720], [2400, 860],
@@ -106,7 +107,7 @@ const mapList = [
     obstacles: [],
   },
   {
-    id: 'monaco', name: '모나코', level: '어려움', theme: 'city', half: 58, ground: '#c9ccd4', road: '#4f5468', water: [1380, 620, 650, 500],
+    id: 'monaco', name: '모나코', level: '어려움', theme: 'city', turn: 180, half: 58, ground: '#c9ccd4', road: '#4f5468', water: [1380, 620, 650, 500],
     motif: '모나코 시가지 서킷을 따라 만든 좁은 골목 코스. 직각 코너, 그랜드 호텔 헤어핀, 터널, 수영장 시케인.',
     points: [[1270, 1400], [900, 1400], [740, 1400], [650, 1320], [640, 900], [600, 700], [680, 560], [820, 520], [1000, 520],
       [1080, 600], [1085, 760], [1120, 850], [1230, 860], [1270, 770], [1265, 680], [1270, 560], [1360, 480], [1600, 460],
@@ -180,7 +181,26 @@ function soften(xs, ys, limit) {
   }
 }
 
-function buildTrack(definition) {
+// Quarter turns are exact, so turning a track changes nothing about how it drives.
+const turnPoint = (turn, [x, y]) => turn === 180 ? [-x, -y] : turn === 90 ? [-y, x] : [x, y];
+
+function turned(definition) {
+  const turn = definition.turn ?? 0;
+  const water = definition.water && (() => {
+    const [x, y, w, h] = definition.water;
+    const corners = [turnPoint(turn, [x, y]), turnPoint(turn, [x + w, y + h])];
+    const left = Math.min(corners[0][0], corners[1][0]), top = Math.min(corners[0][1], corners[1][1]);
+    return [left, top, Math.abs(corners[1][0] - corners[0][0]), Math.abs(corners[1][1] - corners[0][1])];
+  })();
+  return {
+    ...definition, water,
+    points: definition.points.map(point => turnPoint(turn, point)),
+    obstacles: definition.obstacles.map(([x, y, r]) => [...turnPoint(turn, [x, y]), r]),
+  };
+}
+
+function buildTrack(original) {
+  const definition = turned(original);
   const first = resample(catmullRom(definition.points, 40));
   soften(first.xs, first.ys, definition.half + 16);
   const { xs, ys } = resample(first.xs.map((x, index) => [x, first.ys[index]]));

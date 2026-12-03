@@ -269,19 +269,25 @@ function hudText(ctx, text, x, y, { size = 16, color = '#ffffff', align = 'left'
   ctx.fillText(text, x, y);
 }
 
-const minimapWidth = 200;
-const minimapHeight = track => {
+// The minimap is at most this wide and this tall, keeping the track's shape.
+const minimapLimit = { width: 200, height: 170 };
+const minimapScale = track => {
   const { bounds } = scenery(track);
-  return (bounds.maxY - bounds.minY) * minimapWidth / (bounds.maxX - bounds.minX);
+  return Math.min(minimapLimit.width / (bounds.maxX - bounds.minX), minimapLimit.height / (bounds.maxY - bounds.minY));
+};
+const minimapSize = track => {
+  const { bounds } = scenery(track);
+  const scale = minimapScale(track);
+  return { width: (bounds.maxX - bounds.minX) * scale, height: (bounds.maxY - bounds.minY) * scale };
 };
 
 // The whole track small, every car a dot with its place in it (mine ringed in white), drawn from the last one up.
 function paintMinimap(ctx, track, dots, left, top) {
   const { bounds, centre } = scenery(track);
-  const scale = minimapWidth / (bounds.maxX - bounds.minX);
-  const height = minimapHeight(track);
+  const scale = minimapScale(track);
+  const { width, height } = minimapSize(track);
   ctx.fillStyle = '#1f2b5c99';
-  ctx.beginPath(); ctx.roundRect(left, top, minimapWidth + 12, height + 12, 12); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(left, top, width + 12, height + 12, 12); ctx.fill();
   ctx.save();
   ctx.translate(left + 6 - bounds.minX * scale, top + 6 - bounds.minY * scale);
   ctx.scale(scale, scale);
@@ -440,8 +446,8 @@ function sidePanel(ctx, { track, lap, laps, current, best, place, field, rows = 
     });
     top += rows.length * rowHeight + 18;
   }
-  const height = minimapHeight(track) + 12;
-  if (top + height > hudH - 54) paintMinimap(ctx, track, dots, hudW - minimapWidth - 26, 14);
+  const map = minimapSize(track);
+  if (top + map.height + 12 > hudH - 54) paintMinimap(ctx, track, dots, hudW - map.width - 26, 14);
   else paintMinimap(ctx, track, dots, left, top);
 }
 
