@@ -89,10 +89,10 @@ export const raceMarkup = () => `<div class="mc-stage">
     <div class="canvas-wrap mc-canvas"><canvas width="960" height="600" aria-label="미니카 레이싱 화면"></canvas>
       <div class="canvas-cover" hidden></div></div>
     <div class="mc-touch" aria-label="터치 조작">
-      <div><button type="button" class="button button-outline" data-mc-key="4" aria-label="왼쪽">◀</button>
+      <div class="mc-pedals"><button type="button" class="button button-primary" data-mc-key="1" aria-label="가속">▲</button>
+        <button type="button" class="button button-outline" data-mc-key="2" aria-label="브레이크">▼</button></div>
+      <div class="mc-wheel"><button type="button" class="button button-outline" data-mc-key="4" aria-label="왼쪽">◀</button>
         <button type="button" class="button button-outline" data-mc-key="8" aria-label="오른쪽">▶</button></div>
-      <div><button type="button" class="button button-outline" data-mc-key="2" aria-label="브레이크">▼</button>
-        <button type="button" class="button button-primary" data-mc-key="1" aria-label="가속">▲</button></div>
     </div>
   </div>`;
 

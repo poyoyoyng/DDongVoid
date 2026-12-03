@@ -1363,9 +1363,12 @@ button.sp-bank-gem:hover:not(:disabled) .sp-chip { transform: translateY(-3px); 
 .mc-buttons { display: flex; gap: 6px; }
 .mc-canvas canvas { aspect-ratio: 1.6; touch-action: none; }
 .mc-stage { display: grid; gap: 10px; }
-.mc-touch { display: none; justify-content: space-between; gap: 12px; }
+/* Phones: ▲ gas over ▼ brake on the left thumb, ◀ ▶ steering on the right. */
+.mc-touch { display: none; justify-content: space-between; align-items: center; gap: 12px; }
 .mc-touch div { display: flex; gap: 8px; }
-.mc-touch button { min-width: 64px; min-height: 60px; font-size: 24px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.mc-touch .mc-pedals { flex-direction: column; }
+.mc-touch button { min-width: 76px; min-height: 64px; font-size: 26px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.mc-touch .mc-wheel button { min-height: 92px; }
 @media (hover: none), (pointer: coarse), (max-width: 760px) { .mc-touch { display: flex; } }
 .mc-laps { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: 13px; counter-reset: lap; }
 .mc-laps li { counter-increment: lap; }
